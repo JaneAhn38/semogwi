@@ -19,12 +19,16 @@
   }
 
   const LIST_LABELS = { perks: "한정 특전", howTo: "예약·구매 방법", notices: "주의사항" };
-  const FIELD_LABELS = { title: "소식 제목", kinds: "종류", "character.name": "캐릭터 이름", period: "기간" };
+  const FIELD_LABELS = { title: "소식 제목", kinds: "종류", "characters.0.name": "주인공 이름", period: "기간" };
+  // 캐릭터 칸 (서버 news.CHARACTER_FIELDS와 같음). id는 고른 팀·내 캐릭터, assetId는 연결된 그림
+  const CHAR_FIELDS = [["name", "이름"], ["species", "종족"], ["intro", "한 줄 소개"], ["personality", "성격"], ["features", "특징"]];
+  const CHAR_PLACEHOLDER = { species: "예: 토끼", intro: "예: 귀여운 것을 보면 가장 먼저 달려가는 친구", personality: "예: 호기심 많고 다정함", features: "예: △ 마크 · 분홍색 · 키 약 25cm" };
+  const blankChar = () => ({ id: "", name: "", intro: "", species: "", personality: "", features: "", assetId: "" });
 
   function blank() {
     return {
       title: "", kinds: [], mainKind: "", period: "", hours: "", closed: "", entry: "", seller: "", channel: "", memo: "",
-      character: { id: "", name: "", intro: "" },
+      characters: [blankChar()],
       place: { name: "", address: "", station: "", exit: "", exitSide: "", walk: "" },
       goods: [], collab: { brand: "", benefit: "", items: [] }, perks: [], howTo: [], notices: [],
     };
@@ -37,10 +41,15 @@
     const text = (v) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
     for (const key of ["title", "mainKind", "period", "hours", "closed", "entry", "seller", "channel", "memo"]) base[key] = text(src[key]);
     base.kinds = Array.isArray(src.kinds) ? src.kinds.filter((k) => typeof k === "string") : [];
-    for (const part of ["character", "place"]) {
-      const obj = src[part] && typeof src[part] === "object" ? src[part] : {};
-      for (const key of Object.keys(base[part])) base[part][key] = text(obj[key]);
-    }
+    const place = src.place && typeof src.place === "object" ? src.place : {};
+    for (const key of Object.keys(base.place)) base.place[key] = text(place[key]);
+    // 예전 형식(character 한 명)도 주인공으로 받습니다
+    const chars = Array.isArray(src.characters) ? src.characters : src.character ? [src.character] : [];
+    base.characters = chars.slice(0, 5).map((c) => {
+      const obj = c && typeof c === "object" ? c : {};
+      return Object.fromEntries(Object.keys(blankChar()).map((k) => [k, text(obj[k])]));
+    });
+    if (!base.characters.length) base.characters = [blankChar()];
     base.goods = (Array.isArray(src.goods) ? src.goods : []).slice(0, 4).map((g) => ({ name: text(g && g.name), type: text(g && g.type), price: text(g && g.price) }));
     const collab = src.collab && typeof src.collab === "object" ? src.collab : {};
     base.collab = { brand: text(collab.brand), benefit: text(collab.benefit), items: (Array.isArray(collab.items) ? collab.items : []).map(text).slice(0, 4) };
@@ -53,7 +62,7 @@
     const lacking = [];
     if (!s.title.trim()) lacking.push("소식 제목");
     if (!s.kinds.length) lacking.push("종류");
-    if (!s.character.name.trim()) lacking.push("캐릭터 이름");
+    if (!s.characters[0].name.trim()) lacking.push("주인공 이름");
     if (!s.period.trim()) lacking.push("기간");
     const main = s.mainKind || s.kinds[0];
     if (main === "popup" && !s.place.name.trim()) lacking.push("장소 이름 (팝업)");
@@ -137,28 +146,123 @@
       fileInput);
 
     function confirmReplace() {
-      const filled = value.title || value.period || value.character.name;
+      const filled = value.title || value.period || value.characters[0].name;
       return !filled || confirm("지금 입력한 설정 자료를 불러온 내용으로 바꿀까요?");
     }
 
     function exportJson() {
-      const data = { name: value.title || "귀여운 소식 설정", setting: read() };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const link = el("a", { href: URL.createObjectURL(blob), download: `${(value.title || "귀여운소식").replace(/[\\/:*?"<>|\s]+/g, "-")}.json` });
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      // 그림 연결(assetId)은 이 작업에만 있는 값이라 빼고 내보냅니다. 캐릭터 그림은 캐릭터 JSON으로 건네요
+      const setting = read();
+      setting.characters = setting.characters.map((c) => ({ ...c, assetId: "" }));
+      download({ name: value.title || "귀여운 소식 설정", setting }, `${value.title || "귀여운소식"}.json`);
     }
 
-    // ---------- 가상 캐릭터 ----------
-    const characterList = el("div", { class: "news-characters" },
-      ...(opts.characters || []).map((c) => el("div", { class: "news-character" },
-        c.images[0] ? el("img", { src: `/api/news/characters/${encodeURIComponent(c.id)}/images/${encodeURIComponent(c.images[0])}`, alt: "", width: 56, height: 56 }) : null,
-        el("div", { class: "news-character-text" }, el("b", { textContent: c.name }), el("small", { textContent: c.intro })),
-        el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: "이 캐릭터 쓰기", dataset: { character: c.id },
-          onclick: () => { if (!disabled) opts.onUseCharacter(c.id); } }))));
-    if (!(opts.characters || []).length) characterList.append(el("p", { class: "hint", textContent: "등록된 가상 캐릭터가 없어요. web/fixtures/characters에 추가할 수 있어요." }));
+    // ---------- 가상 캐릭터: 직접 입력 (주인공 1 + 친구 최대 4) ----------
+    const maxChars = limits.maxCharacters || 5;
+    const charLimits = limits.character || {};
+    const charInputs = []; // 칸마다 { field: input }
+    const charBox = el("div", { class: "news-char-list is-wide" });
+    const btn = (label, onclick, extra = {}) => el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: label, onclick, ...extra });
+    const roleOf = (i) => (i === 0 ? "주인공" : `친구 ${i}`);
+
+    function characterCard(c, i) {
+      const fields = {};
+      const grid = el("div", { class: "news-grid" }, ...CHAR_FIELDS.map(([key, label]) => {
+        const id = `news-char-${i}-${key}`;
+        const node = el("input", { id, type: "text", maxLength: charLimits[key] || 40, placeholder: CHAR_PLACEHOLDER[key] || "", autocomplete: "off", value: c[key] || "" });
+        node.addEventListener("change", changed);
+        fields[key] = node;
+        const wide = ["intro", "features"].includes(key);
+        return el("div", { class: `news-input${wide ? " is-wide" : ""}` },
+          el("label", { htmlFor: id }, label, key === "name" && i === 0 ? el("span", { class: "req", textContent: "필수" }) : null), node);
+      }));
+      charInputs[i] = fields;
+      const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+      upload.addEventListener("change", () => {
+        const file = upload.files[0];
+        upload.value = "";
+        if (file && !disabled) opts.onUploadImage(i, file);
+      });
+      const url = c.assetId && opts.assetUrl ? opts.assetUrl(c.assetId) : "";
+      const thumb = url ? el("img", { class: "news-char-thumb", src: url, alt: `${c.name || roleOf(i)} 그림` })
+        : el("span", { class: "news-char-thumb is-empty", textContent: "그림 없음" });
+      return el("div", { class: `news-char${i === 0 ? " is-main" : ""}`, dataset: { index: i } },
+        el("div", { class: "news-char-head" },
+          thumb,
+          el("div", { class: "news-char-title" }, el("b", { textContent: roleOf(i) }),
+            el("small", { class: "hint", textContent: c.id ? (c.id.startsWith("my-") ? "내 캐릭터에서 불러옴" : "팀 캐릭터에서 불러옴") : "직접 입력" })),
+          el("div", { class: "news-char-actions" },
+            btn(url ? "그림 바꾸기" : "캐릭터 그림 올리기", () => upload.click()),
+            btn("내 캐릭터로 저장", () => opts.onSaveCharacter(i)),
+            i > 0 ? btn("빼기", () => removeFriend(i), { "aria-label": `${roleOf(i)} 빼기` }) : null,
+            upload)),
+        grid);
+    }
+
+    function renderCharacters() {
+      charInputs.length = 0;
+      charBox.replaceChildren(...value.characters.map(characterCard),
+        value.characters.length < maxChars ? btn(`+ 친구 추가 (${value.characters.length - 1} / ${maxChars - 1}명)`, addFriend, { dataset: { addFriend: "" } }) : null);
+      applyDisabled(charBox);
+      if (libraryBox) renderLibrary(); // '친구로 추가' 버튼의 사용 가능 여부가 친구 수에 따라 바뀝니다
+    }
+
+    function addFriend() {
+      value = read();
+      if (value.characters.length >= maxChars) return;
+      value.characters.push(blankChar());
+      renderCharacters();
+      changed();
+    }
+
+    function removeFriend(i) {
+      value = read();
+      const c = value.characters[i];
+      if ((c.name || c.assetId) && !confirm(`${c.name || roleOf(i)}을(를) 이 소식에서 뺄까요? (저장한 내 캐릭터는 지워지지 않아요)`)) return;
+      value.characters.splice(i, 1);
+      renderCharacters();
+      changed();
+    }
+
+    // ---------- 캐릭터 목록: 팀 캐릭터(fixtures) + 내 캐릭터(이 PC) ----------
+    let library = opts.characters || [];
+    const libraryBox = el("div", { class: "news-characters is-wide" });
+    const importInput = el("input", { type: "file", accept: "application/json,.json", hidden: true });
+    importInput.addEventListener("change", () => {
+      const file = importInput.files[0];
+      importInput.value = "";
+      if (file && !disabled) opts.onImportCharacter(file);
+    });
+
+    function libraryItem(c) {
+      const img = c.images && c.images[0]
+        ? el("img", { src: `/api/news/characters/${encodeURIComponent(c.id)}/images/${encodeURIComponent(c.images[0])}`, alt: "", width: 48, height: 48 })
+        : el("span", { class: "news-char-thumb is-empty is-small", textContent: "그림 없음" });
+      const full = value.characters.length >= maxChars;
+      return el("div", { class: "news-character", dataset: { character: c.id } },
+        img,
+        el("div", { class: "news-character-text" },
+          el("b", {}, c.name, c.species ? el("small", { textContent: ` · ${c.species}` }) : null,
+            el("span", { class: `news-badge is-${c.source}`, textContent: c.source === "mine" ? "내 캐릭터" : "팀" })),
+          el("small", { textContent: c.intro })),
+        el("div", { class: "news-char-actions" },
+          btn("주인공으로", () => opts.onUseCharacter(c.id, 0)),
+          btn("친구로 추가", () => opts.onUseCharacter(c.id, value.characters.length), { disabled: full, title: full ? `친구는 ${maxChars - 1}명까지예요` : "" }),
+          btn("JSON 내보내기", () => opts.onExportCharacter(c.id)),
+          c.source === "mine" ? btn("삭제", () => { if (confirm(`내 캐릭터 '${c.name}'을(를) 이 PC에서 지울까요?`)) opts.onDeleteCharacter(c.id); }) : null));
+    }
+
+    function renderLibrary() {
+      libraryBox.replaceChildren(
+        ...(library.length ? library.map(libraryItem) : [el("p", { class: "hint", textContent: "아직 고를 수 있는 캐릭터가 없어요. 아래에 직접 입력하고 '내 캐릭터로 저장'하면 다음에도 쓸 수 있어요." })]),
+        el("div", { class: "news-tools" }, btn("캐릭터 JSON 불러오기", () => importInput.click()), importInput));
+      applyDisabled(libraryBox);
+    }
+
+    function applyDisabled(box) {
+      if (!disabled) return;
+      for (const node of box.querySelectorAll("input, select, textarea, button")) node.disabled = true;
+    }
 
     // ---------- 종류 ----------
     const kindBox = el("div", { class: "chip-group news-kinds" },
@@ -201,9 +305,7 @@
         "팀이 만든 가상 캐릭터와 지어낸 행사·상품·브랜드만 적어 주세요. 실제 브랜드 이름은 쓰지 않아요. AI는 여기 적힌 내용만 쓰고, 웹 조사는 하지 않아요.",
         el("br"), el("small", { textContent: `모든 카드 하단: ${cfg.disclaimer || ""}` })),
       tools,
-      section("character", "가상 캐릭터", "등록된 캐릭터를 고르면 이름·소개와 그림이 함께 들어가요.", characterList,
-        input("character.name", "캐릭터 이름", { max: (limits.character || {}).name, required: true }),
-        input("character.intro", "한 줄 소개", { max: (limits.character || {}).intro })),
+      section("character", "가상 캐릭터", "주인공 1명(필수)과 친구를 4명까지 넣을 수 있어요. 목록에서 고르거나 아래에 직접 입력하세요.", libraryBox, charBox),
       section("basic", "소식", "", input("title", "소식 제목 (표지 제목)", { max: text.title, required: true, wide: true }),
         el("div", { class: "news-input is-wide" }, el("span", { class: "news-label" }, "종류 (여러 개 가능)", el("span", { class: "req", textContent: "필수" })), kindBox),
         el("div", { class: "news-input" }, el("label", { htmlFor: "news-mainKind", textContent: "대표 종류 (3장 자세히 보기)" }), mainSelect),
@@ -251,7 +353,11 @@
 
     function read() {
       const out = blank();
-      out.character.id = value.character.id; // 등록 캐릭터 id는 '이 캐릭터 쓰기'로만 정해집니다
+      // 캐릭터 id(고른 팀·내 캐릭터)와 assetId(연결된 그림)는 목록 고르기·그림 올리기로만 정해집니다
+      out.characters = value.characters.map((c, i) => {
+        const fields = charInputs[i] || {};
+        return { ...c, ...Object.fromEntries(CHAR_FIELDS.map(([key]) => [key, fields[key] ? fields[key].value.trim() : c[key]])) };
+      });
       for (const [path, node] of inputs) {
         if (node.dataset.lines) setPath(out, path, node.value.split("\n").map((l) => l.trim()).filter(Boolean));
         else setPath(out, path, node.value.trim());
@@ -260,7 +366,6 @@
       out.mainKind = out.kinds.includes(mainSelect.value) ? mainSelect.value : out.kinds[0] || "";
       out.goods = (out.goods || []).filter((g) => g && (g.name || g.type || g.price)).map((g) => ({ name: g.name || "", type: g.type || "", price: g.price || "" }));
       out.collab.items = (out.collab.items || []).filter(Boolean);
-      if (out.character.name !== value.character.name) out.character.id = ""; // 이름을 직접 바꾸면 등록 캐릭터와의 연결을 끊습니다
       return out;
     }
 
@@ -270,8 +375,18 @@
         node.value = node.dataset.lines ? (v || []).join("\n") : v || "";
       }
       for (const box of kindBox.querySelectorAll("input")) box.checked = value.kinds.includes(box.value);
+      renderCharacters();
       syncKinds();
       renderStatus();
+    }
+
+    function download(data, name) {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const link = el("a", { href: URL.createObjectURL(blob), download: name.replace(/[\\/:*?"<>|\s]+/g, "-") });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
 
     function load(raw) {
@@ -310,10 +425,24 @@
         fill();
       },
       setDisabled(flag) {
+        if (Boolean(flag) === disabled) return;
         disabled = Boolean(flag);
         for (const node of root.querySelectorAll("input, select, textarea, button")) node.disabled = disabled;
-        if (!disabled) syncKinds();
+        if (!disabled) {
+          value = read();
+          renderCharacters(); // '친구로 추가' 같은 조건부 버튼을 원래대로
+          syncKinds();
+        }
       },
+      refresh() {
+        value = read();
+        renderCharacters();
+      },
+      setCharacters(list) {
+        library = list || [];
+        renderLibrary();
+      },
+      download,
       setStatus({ warnings, error } = {}) {
         if (warnings !== undefined) status.warnings = warnings || [];
         if (error !== undefined) status.error = error || "";

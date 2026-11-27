@@ -5,11 +5,18 @@
 - 실제 브랜드 이름·로고는 쓰지 않습니다. AI 규칙으로 막고, 금지어 목록(news_brands.txt)에 걸리면 화면에 경고합니다.
 - 모든 카드 하단에 고지 문구(DISCLAIMER)를 넣습니다. 표지·5장은 작은 띠 상자로 조금 더 눈에 띄게.
 - 한 번에 소식 하나. 종류(팝업·굿즈·콜라보)는 여러 개 고를 수 있고, 3장은 대표 종류(mainKind) 하나로 그립니다.
-- 가상 캐릭터와 예시 설정은 web/fixtures에 두고 팀이 git으로 공유합니다.
+- 캐릭터는 주인공 1명(필수) + 친구 최대 4명. 이름·한 줄 소개·종족·성격·특징을 화면에서 직접 적고, 그림은
+  '캐릭터 그림 올리기'로 올립니다 (작업 이미지로 저장되고 characters[i].assetId로 연결).
+- 팀 캐릭터와 예시 설정은 web/fixtures에 두고 git으로 공유합니다. 그림이 없어도 됩니다.
+- 내 캐릭터는 이 PC(web/data/characters)에만 저장하고, 다른 사람에게는 JSON(그림 포함)으로 건넵니다.
 """
 
+import base64
 import json
+import os
 import re
+import shutil
+import uuid
 from pathlib import Path
 
 TYPE_ID = "news"
@@ -32,7 +39,14 @@ IMAGE_EXTS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", 
 
 # 글자 수 제한 (카드에 들어갈 길이보다 조금 넉넉하게. 카드 칸의 제한은 템플릿이 검사합니다)
 TEXT_MAX = {"title": 30, "period": 30, "hours": 30, "closed": 30, "entry": 40, "seller": 30, "channel": 30, "memo": 1000}
-CHARACTER_MAX = {"id": 40, "name": 12, "intro": 40}
+CHARACTER_MAX = {"id": 40, "name": 12, "intro": 40, "species": 12, "personality": 40, "features": 80}
+CHARACTER_LABELS = {"id": "id", "name": "이름", "intro": "한 줄 소개", "species": "종족", "personality": "성격", "features": "특징"}
+CHARACTER_FIELDS = ("name", "intro", "species", "personality", "features")  # 사람이 적는 칸 (저장·내보내기 대상)
+MAX_CHARACTERS = 5  # 주인공 1 + 친구 4
+ASSET_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+MY_PREFIX = "my-"  # 내 캐릭터 id 앞머리. 팀 캐릭터 폴더는 이 이름으로 시작하지 않습니다
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+EXPORT_FORMAT = "semogwi-character"
 PLACE_MAX = {"name": 30, "address": 40, "station": 20, "exit": 12, "walk": 12}
 GOODS_MAX = {"name": 20, "price": 15, "type": 20}
 COLLAB_MAX = {"brand": 20, "benefit": 60}
@@ -91,10 +105,13 @@ def clean_setting(raw) -> dict:
     if main and main not in kinds:
         raise SettingError("대표 종류는 고른 종류 중 하나여야 해요")
     out["mainKind"] = main or (kinds[0] if kinds else "")
-    character = _obj(raw.get("character"), "캐릭터")
-    out["character"] = {k: _text(character.get(k), limit, f"캐릭터 {k}") for k, limit in CHARACTER_MAX.items()}
-    if out["character"]["id"] and not ID_RE.match(out["character"]["id"]):
-        raise SettingError("캐릭터 id 형식이 올바르지 않아요")
+    listed = raw.get("characters")
+    if listed is None and raw.get("character") is not None:
+        listed = [raw.get("character")]  # 예전 형식(캐릭터 한 명)도 받습니다
+    listed = _list(listed, "캐릭터")
+    if len(listed) > MAX_CHARACTERS:
+        raise SettingError(f"캐릭터는 주인공 1명과 친구 {MAX_CHARACTERS - 1}명까지 적을 수 있어요")
+    out["characters"] = [clean_character(c, "주인공" if n == 0 else f"친구 {n}") for n, c in enumerate(listed)] or [clean_character({}, "주인공")]
     place = _obj(raw.get("place"), "장소")
     out["place"] = {k: _text(place.get(k), limit, f"장소 {k}") for k, limit in PLACE_MAX.items()}
     side = place.get("exitSide") or ""
@@ -124,8 +141,30 @@ def clean_setting(raw) -> dict:
     return out
 
 
+def clean_character(raw, role: str = "캐릭터") -> dict:
+    """캐릭터 한 명. 빈 칸은 허용합니다 (친구 칸을 먼저 만들고 그림부터 올릴 수 있게)."""
+    raw = _obj(raw, role)
+    out = {k: _text(raw.get(k), limit, f"{role} {CHARACTER_LABELS[k]}") for k, limit in CHARACTER_MAX.items()}
+    if out["id"] and not ID_RE.match(out["id"]):
+        raise SettingError(f"{role}: 캐릭터 id 형식이 올바르지 않아요")
+    asset = raw.get("assetId") or ""
+    if asset and (not isinstance(asset, str) or not ASSET_ID_RE.match(asset)):
+        raise SettingError(f"{role}: 그림 연결 값이 올바르지 않아요")
+    out["assetId"] = asset
+    return out
+
+
 def empty_setting() -> dict:
     return clean_setting({})
+
+
+def main_character(setting: dict) -> dict:
+    return setting["characters"][0]
+
+
+def friends(setting: dict) -> list[dict]:
+    """이름을 적은 친구만 (빈 친구 칸은 카드·AI 자료에서 뺍니다)."""
+    return [c for c in setting["characters"][1:] if c["name"]]
 
 
 def channel_of(setting: dict) -> str:
@@ -135,7 +174,7 @@ def channel_of(setting: dict) -> str:
 def missing(setting: dict | None) -> list[str]:
     """제작을 시작하려면 꼭 있어야 하는 칸. 나머지는 비어 있으면 카드에서 뺍니다 (지어내지 않음)."""
     s = setting or empty_setting()
-    need = [("소식 제목", s["title"]), ("종류", s["kinds"]), ("캐릭터 이름", s["character"]["name"]), ("기간", s["period"])]
+    need = [("소식 제목", s["title"]), ("종류", s["kinds"]), ("주인공 이름", main_character(s)["name"]), ("기간", s["period"])]
     lacking = [label for label, value in need if not value]
     main = s.get("mainKind")
     if main == "popup" and not s["place"]["name"]:
@@ -159,8 +198,12 @@ def setting_lines(setting: dict) -> list[str]:
     add("소식 제목", s["title"])
     add("종류", ", ".join(KINDS[k] for k in s["kinds"]))
     add("대표 종류", KINDS.get(s["mainKind"], ""))
-    add("캐릭터", s["character"]["name"])
-    add("캐릭터 한 줄 소개", s["character"]["intro"])
+    for n, c in enumerate([main_character(s), *friends(s)]):
+        role = "주인공" if n == 0 else f"친구 {n}"
+        add(role, " ".join(filter(None, [c["name"], f"({c['species']})" if c["species"] else ""])))
+        add(f"{role} 한 줄 소개", c["intro"])
+        add(f"{role} 성격", c["personality"])
+        add(f"{role} 특징", c["features"])
     add("기간", s["period"])
     add("운영 시간", s["hours"])
     add("휴무", s["closed"])
@@ -237,7 +280,7 @@ def brand_warnings(value, words: list[str] | None = None) -> list[dict]:
     words = brand_words() if words is None else words
     warnings = []
     for path, text in _texts(value, ""):
-        if path.endswith("id") or path == "mainKind" or path.startswith("kinds"):
+        if path.lower().endswith("id") or path == "mainKind" or path.startswith("kinds"):
             continue
         for word in _hits(text, words):
             warnings.append({"field": path, "word": word})
@@ -253,33 +296,137 @@ def _read_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def my_dir() -> Path:
+    """내 캐릭터 저장 위치 (이 PC에만. web/data는 git에 올라가지 않습니다). 테스트는 SEMOGWI_DATA_DIR로 바꿉니다."""
+    return Path(os.environ.get("SEMOGWI_DATA_DIR", ROOT / "data")) / "characters"
+
+
+def _is_mine(character_id: str) -> bool:
+    return character_id.startswith(MY_PREFIX)
+
+
+def _folder(character_id: str) -> Path | None:
+    if not isinstance(character_id, str) or not ID_RE.match(character_id):
+        return None
+    return (my_dir() if _is_mine(character_id) else CHARACTER_DIR) / character_id
+
+
+def _load_character(folder: Path, source: str) -> dict | None:
+    """character.json을 읽습니다. 그림은 없어도 됩니다. 글자 수가 넘는 값은 잘라서 보여 줍니다 (팀 파일을 손으로 고친 경우)."""
+    data = _read_json(folder / "character.json")
+    if not data or not str(data.get("name") or "").strip():
+        return None
+    out = {"id": folder.name, "source": source}
+    for key in CHARACTER_FIELDS:
+        value = data.get(key)
+        out[key] = " ".join(str(value).split())[:CHARACTER_MAX[key]] if isinstance(value, (str, int, float)) else ""
+    out["images"] = [str(i) for i in data.get("images") or [] if isinstance(i, str) and _image_path(folder.name, i)]
+    order = data.get("order")
+    out["order"] = order if isinstance(order, int) and not isinstance(order, bool) else 999  # 팀 캐릭터 목록 순서 (없으면 뒤로)
+    return out
+
+
 def characters() -> list[dict]:
-    """팀이 등록한 가상 캐릭터 목록. fixtures/characters/<id>/character.json + 이미지."""
+    """고를 수 있는 가상 캐릭터: 팀 캐릭터(fixtures, source=team) 다음에 내 캐릭터(web/data, source=mine)."""
     found = []
-    if not CHARACTER_DIR.is_dir():
-        return found
-    for folder in sorted(p for p in CHARACTER_DIR.iterdir() if p.is_dir() and ID_RE.match(p.name)):
-        data = _read_json(folder / "character.json")
-        if not data or not str(data.get("name") or "").strip():
+    for base, source in ((CHARACTER_DIR, "team"), (my_dir(), "mine")):
+        if not base.is_dir():
             continue
-        images = [str(i) for i in data.get("images") or [] if isinstance(i, str) and _image_path(folder.name, i)]
-        found.append({"id": folder.name, "name": str(data["name"])[:CHARACTER_MAX["name"]], "intro": str(data.get("intro") or "")[:CHARACTER_MAX["intro"]],
-                      "personality": str(data.get("personality") or "")[:200], "images": images})
+        group = []
+        for folder in base.iterdir():
+            if folder.is_dir() and ID_RE.match(folder.name) and _is_mine(folder.name) == (source == "mine"):
+                item = _load_character(folder, source)
+                if item:
+                    group.append(item)
+        found += sorted(group, key=lambda c: (c["order"], c["id"]))
     return found
 
 
 def character(character_id: str) -> dict | None:
-    return next((c for c in characters() if c["id"] == character_id), None)
+    folder = _folder(character_id)
+    if folder is None or not folder.is_dir():
+        return None
+    return _load_character(folder, "mine" if _is_mine(character_id) else "team")
 
 
 def _image_path(character_id: str, name: str) -> Path | None:
     """캐릭터 폴더 안의 이미지 파일만 돌려줍니다 (경로 이동 방지)."""
-    if not ID_RE.match(character_id) or "/" in name or "\\" in name or name.startswith("."):
+    folder = _folder(character_id)
+    if folder is None or not isinstance(name, str) or "/" in name or "\\" in name or name.startswith("."):
         return None
-    path = CHARACTER_DIR / character_id / name
+    path = folder / name
     if path.suffix.lower() not in IMAGE_EXTS or not path.is_file():
         return None
     return path
+
+
+def _image_ext(data: bytes) -> str | None:
+    """올린 파일이 실제 PNG·JPG·WebP인지 앞부분으로 확인합니다."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def save_my_character(fields: dict, image: bytes | None = None, character_id: str = "") -> dict:
+    """내 캐릭터로 저장합니다. 이미 저장한 내 캐릭터(id가 my-…)면 덮어쓰고, 팀 캐릭터나 새 캐릭터면 새로 만듭니다.
+    그림을 주지 않으면 원래 저장된 그림을 그대로 둡니다."""
+    clean = clean_character(fields, "캐릭터")
+    if not clean["name"]:
+        raise SettingError("캐릭터 이름을 적은 뒤에 저장해 주세요")
+    if image is not None and (len(image) > MAX_IMAGE_BYTES or _image_ext(image) is None):
+        raise SettingError("그림은 10MB 이하의 PNG, JPG, WebP만 저장할 수 있어요")
+    mine = character_id if character_id and _is_mine(character_id) and character(character_id) else ""
+    cid = mine or f"{MY_PREFIX}{uuid.uuid4().hex[:12]}"
+    folder = my_dir() / cid
+    folder.mkdir(parents=True, exist_ok=True)
+    old = (character(cid) or {}).get("images", []) if mine else []
+    images = old
+    if image is not None:
+        for name in old:
+            (folder / name).unlink(missing_ok=True)
+        name = f"image{_image_ext(image)}"
+        (folder / name).write_bytes(image)
+        images = [name]
+    data = {k: clean[k] for k in CHARACTER_FIELDS} | {"images": images}
+    (folder / "character.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return character(cid)
+
+
+def delete_my_character(character_id: str) -> None:
+    if not _is_mine(character_id or "") or character(character_id) is None:
+        raise SettingError("지울 수 있는 내 캐릭터가 아니에요 (팀 캐릭터는 지우지 않아요)")
+    shutil.rmtree(my_dir() / character_id)
+
+
+def export_character(character_id: str) -> dict | None:
+    """다른 사람에게 건넬 JSON. 그림은 base64로 함께 넣습니다 (그림이 없으면 image는 null)."""
+    found = character(character_id)
+    if found is None:
+        return None
+    image = None
+    if found["images"]:
+        path = _image_path(character_id, found["images"][0])
+        image = {"mime": IMAGE_EXTS[path.suffix.lower()], "data": base64.b64encode(path.read_bytes()).decode("ascii")}
+    return {"format": EXPORT_FORMAT, "version": 1, "character": {k: found[k] for k in CHARACTER_FIELDS}, "image": image}
+
+
+def import_character(data) -> dict:
+    """내보낸 캐릭터 JSON을 내 캐릭터로 저장합니다 (항상 새 캐릭터로)."""
+    data = _obj(data, "캐릭터 JSON")
+    if data.get("format") != EXPORT_FORMAT:
+        raise SettingError("세모귀 캐릭터 JSON이 아니에요. '내보내기'로 받은 파일인지 확인해 주세요")
+    image = None
+    raw = data.get("image")
+    if raw:
+        try:
+            image = base64.b64decode(_obj(raw, "그림").get("data") or "", validate=True)
+        except (ValueError, TypeError):
+            raise SettingError("캐릭터 JSON의 그림을 읽지 못했어요")
+    return save_my_character(_obj(data.get("character"), "캐릭터"), image)
 
 
 def character_image(character_id: str, name: str) -> tuple[Path, str] | None:
@@ -326,7 +473,7 @@ def detail_lines(setting: dict) -> list[str]:
         return lines + ([f"판매처 {s['seller']}"] if s["seller"] else [])
     if main == "collab":
         c = s["collab"]
-        return [f"{c['brand']} × {s['character']['name']}" if c["brand"] else "", c["benefit"], ", ".join(c["items"])]
+        return [f"{c['brand']} × {main_character(s)['name']}" if c["brand"] else "", c["benefit"], ", ".join(c["items"])]
     p = s["place"]
     return [p["name"], f"운영 {s['hours']}" if s["hours"] else "", f"입장 {s['entry']}" if s["entry"] else ""]
 
@@ -336,12 +483,14 @@ def demo_cards(setting: dict) -> list[dict]:
     s = setting
     place = s["place"]
     where = " ".join(filter(None, [place["name"], f"{place['station']} {place['exit']}".strip()]))
-    cover_body = _fit([s["character"]["intro"], " · ".join(KINDS[k] for k in s["kinds"])], 80)
+    main = main_character(s)
+    crew = "·".join(c["name"] for c in friends(s))
+    cover_body = _fit([main["intro"] or main["name"], " · ".join(KINDS[k] for k in s["kinds"])], 80)
     bodies = [
         _fit([s["period"], where, s["hours"]]),
         _fit(detail_lines(s)),
         _fit([*s["perks"][:1], *s["howTo"][:1], *s["notices"][:1]]),
-        _fit([s["period"], f"채널 {channel_of(s)}", "저장해 두고 꺼내 보세요"]),
+        _fit([s["period"], f"함께하는 친구 {crew}" if crew else "", f"채널 {channel_of(s)}", "저장해 두고 꺼내 보세요"]),
     ]
     roles = ["표지", "한눈에 보기", "자세히 보기", "포인트", "정리"]
     titles = [s["title"][:20]] + CARD_TITLES

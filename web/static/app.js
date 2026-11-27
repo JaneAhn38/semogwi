@@ -1197,6 +1197,7 @@
   // ---------- 귀여운 소식: 가상 설정 자료 양식 (news-form.js) ----------
   let newsForm = null;
   let newsSaveTimer = 0;
+  let newsImagesKey = "";
   let newsSaving = Promise.resolve();
   const newsAvailable = () => Boolean(options && options.news && window.SemogwiNewsForm && (options.features || []).includes("news"));
 
@@ -1209,7 +1210,94 @@
     newsForm = window.SemogwiNewsForm.create($("news-form"), {
       news: options.news, characters, examples,
       onChange: () => scheduleNewsSave(),
-      onUseCharacter: (id) => useNewsCharacter(id),
+      onUseCharacter: (id, index) => newsJobAction("news/character", () => jsonInit("POST", { id, index })),
+      onUploadImage: (index, file) => uploadNewsCharacterImage(index, file),
+      onSaveCharacter: (index) => saveNewsCharacter(index),
+      onDeleteCharacter: (id) => newsLibraryAction(() => api(`/api/news/characters/${encodeURIComponent(id)}`, { method: "DELETE" })),
+      onExportCharacter: (id) => exportNewsCharacter(id),
+      onImportCharacter: (file) => importNewsCharacter(file),
+      assetUrl: (assetId) => (job && job.assets.some((a) => a.id === assetId && !a.removed) ? assetUrl(assetId, preferredVariant(assetId)) : ""),
+    });
+  }
+
+  // 배경 제거를 켠 캐릭터 그림은 누끼로 보여 줍니다
+  function preferredVariant(assetId) {
+    const asset = job.assets.find((a) => a.id === assetId);
+    return asset && asset.useVariant === "cutout" && hasCutout(asset) ? "cutout" : "original";
+  }
+
+  // 설정 자료를 먼저 저장한 뒤(친구 칸이 서버에도 있게) 작업 API를 부르고, 돌아온 설정 자료로 양식을 다시 그립니다
+  async function newsJobAction(path, init) {
+    show("form-error", "");
+    try {
+      await flushNewsSetting();
+      await setJob(await api(`/api/jobs/${job.id}/${path}`, init()));
+      newsForm.set(job.newsSetting);
+      newsForm.setStatus({ warnings: job.newsWarnings || [], error: "" });
+      return true;
+    } catch (error) {
+      show("form-error", error.message);
+      return false;
+    }
+  }
+
+  async function uploadNewsCharacterImage(index, file) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return show("form-error", `${file.name}: PNG, JPG, WebP 이미지만 올릴 수 있어요.`);
+    if (file.size > options.limits.maxImageBytes) return show("form-error", `${file.name}: 10MB 이하 이미지만 올릴 수 있어요.`);
+    const data = new FormData();
+    data.append("image", file);
+    if (await newsJobAction(`news/characters/${index}/image`, () => ({ method: "POST", body: data }))) {
+      show("form-note", "캐릭터 그림을 올렸어요. 오른쪽 이미지 목록에서 배경 제거를 할 수 있어요.");
+    }
+  }
+
+  async function saveNewsCharacter(index) {
+    show("form-error", "");
+    try {
+      await flushNewsSetting();
+      const result = await api(`/api/jobs/${job.id}/news/characters/${index}/save`, { method: "POST" });
+      await setJob(result.job);
+      newsForm.set(job.newsSetting);
+      await refreshNewsCharacters();
+      show("form-note", `'${result.character.name}'을(를) 내 캐릭터로 저장했어요. 이 PC에서 다음에도 목록에서 고를 수 있어요.`);
+    } catch (error) {
+      show("form-error", error.message);
+    }
+  }
+
+  async function refreshNewsCharacters() {
+    newsForm.setCharacters((await api("/api/news/characters")).characters);
+  }
+
+  async function newsLibraryAction(call) {
+    show("form-error", "");
+    try {
+      newsForm.setCharacters((await call()).characters);
+    } catch (error) {
+      show("form-error", error.message);
+    }
+  }
+
+  async function exportNewsCharacter(id) {
+    try {
+      const data = await api(`/api/news/characters/${encodeURIComponent(id)}/export`);
+      newsForm.download(data, `캐릭터-${data.character.name}.json`);
+    } catch (error) {
+      show("form-error", error.message);
+    }
+  }
+
+  async function importNewsCharacter(file) {
+    let body;
+    try {
+      body = JSON.stringify(JSON.parse(await file.text()));
+    } catch {
+      return show("form-error", "캐릭터 JSON 파일을 읽지 못했어요.");
+    }
+    await newsLibraryAction(async () => {
+      const result = await api("/api/news/characters/import", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      show("form-note", `'${result.character.name}'을(를) 내 캐릭터로 불러왔어요. 목록에서 주인공이나 친구로 넣어 주세요.`);
+      return result;
     });
   }
 
@@ -1219,6 +1307,10 @@
     for (const id of ["topic-field", "url-field", "notes-field"]) $(id).hidden = news;
     if (news) $("research-field").hidden = true; // 조사 자료 보관함은 웹 조사 유형에서만 씁니다
     if (newsForm) newsForm.setDisabled(Boolean(job && job.state !== "draft"));
+    // 이미지를 빼거나 배경 제거를 켜고 끄면 캐릭터 그림 미리보기를 다시 그립니다 (바뀔 때만: 입력 중인 칸을 다시 만들지 않게)
+    const key = job ? job.assets.map((a) => `${a.id}:${a.removed}:${a.useVariant}:${a.cutout ? a.cutout.version : 0}`).join("|") : "";
+    if (newsForm && news && key !== newsImagesKey) newsForm.refresh();
+    newsImagesKey = key;
   }
 
   function scheduleNewsSave() {
@@ -1242,18 +1334,6 @@
     clearTimeout(newsSaveTimer);
     await newsSaving.catch(() => {});
     await saveNewsSetting();
-  }
-
-  async function useNewsCharacter(id) {
-    show("form-error", "");
-    try {
-      await flushNewsSetting();
-      await setJob(await api(`/api/jobs/${job.id}/news/character`, jsonInit("POST", { id })));
-      newsForm.set(job.newsSetting);
-      newsForm.setStatus({ warnings: job.newsWarnings || [], error: "" });
-    } catch (error) {
-      show("form-error", error.message);
-    }
   }
 
   function fillForm() {

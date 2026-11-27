@@ -116,6 +116,11 @@ def _normalize(job: dict) -> dict:
     job.setdefault("researchDraft", None)  # 조사 결과 화면의 '추가 조사' 결과 (통합 전 초안, 통합하기 전에는 research를 바꾸지 않음)
     job.setdefault("newsSetting", None)  # 귀여운 소식: 팀이 입력한 가상 설정 자료 (app/news.py). 웹 조사 대신 이것만 씁니다
     job.setdefault("newsWarnings", [])  # 귀여운 소식: 설정 자료에서 찾은 실제 브랜드 금지어 (경고만)
+    if isinstance(job["newsSetting"], dict) and "characters" not in job["newsSetting"]:
+        try:
+            job["newsSetting"] = news.clean_setting(job["newsSetting"])  # 예전 형식(캐릭터 한 명) → 주인공 칸
+        except news.SettingError:
+            pass
     for asset in job["assets"]:
         asset.setdefault("sha256", None)
         asset.setdefault("useVariant", "original")
@@ -407,36 +412,95 @@ def set_news_setting(job_id: str, raw: dict) -> dict:
         setting = news.clean_setting(raw)
     except news.SettingError as e:
         raise JobConflict(str(e))
+    _put_news_setting(job, setting)
+    save(job)
+    return job
+
+
+def _put_news_setting(job: dict, setting: dict) -> None:
+    # 캐릭터 그림 연결은 이 작업에 실제로 있는 이미지만 남깁니다 (지운 이미지·다른 작업의 id는 끊음)
+    visible = {a["id"] for a in _visible(job)}
+    for c in setting["characters"]:
+        if c["assetId"] not in visible:
+            c["assetId"] = ""
     job["newsSetting"] = setting
     job["newsWarnings"] = news.brand_warnings(setting)
     if setting["title"]:
         job["topic"] = setting["title"]
-    save(job)
-    return job
 
 
-def use_news_character(job_id: str, character_id: str) -> dict:
-    """팀이 등록한 가상 캐릭터를 고릅니다. 설정 자료의 캐릭터 칸을 채우고, 대표 이미지를 이 작업의 이미지로 복사합니다."""
+def _news_slot(job: dict, index: int, grow: bool = False) -> dict:
+    """설정 자료의 캐릭터 칸 (0=주인공, 1~4=친구). grow면 바로 다음 빈 칸을 새로 만듭니다."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    job["newsSetting"] = setting
+    chars = setting["characters"]
+    if grow and index == len(chars) and index < news.MAX_CHARACTERS:
+        chars.append(news.clean_character({}))
+    if not 0 <= index < len(chars):
+        raise JobConflict(f"캐릭터 칸을 찾지 못했어요 (주인공 1명 + 친구 {news.MAX_CHARACTERS - 1}명까지)")
+    return chars[index]
+
+
+def use_news_character(job_id: str, character_id: str, index: int = 0) -> dict:
+    """팀 캐릭터나 내 캐릭터를 캐릭터 칸에 넣습니다 (0=주인공, 다음 번호=친구 추가). 그림이 있으면 이 작업의 이미지로 복사합니다.
+    그림이 없는 캐릭터도 넣을 수 있고, 넣은 뒤 '캐릭터 그림 올리기'로 올리면 됩니다."""
     job = _require(job_id, *NEWS_EDIT_STATES)
     found = news.character(character_id)
     if found is None:
         raise JobConflict("등록된 가상 캐릭터를 찾지 못했어요")
-    setting = job.get("newsSetting") or news.empty_setting()
-    setting["character"] = {"id": found["id"], "name": found["name"], "intro": found["intro"]}
-    job["newsSetting"] = setting
-    job["newsWarnings"] = news.brand_warnings(setting)
-    have = {a.get("fixture") for a in _visible(job)}
+    slot = _news_slot(job, index, grow=True)
+    asset_id = ""
     for name in found["images"][:1]:
+        key = f"{found['id']}/{name}"
+        same = next((a for a in _visible(job) if a.get("fixture") == key), None)  # 같은 그림을 두 번 넣지 않음
+        if same:
+            asset_id = same["id"]
+            continue
         image = news.character_image(found["id"], name)
-        if image is None or f"{found['id']}/{name}" in have or len(_visible(job)) >= MAX_ASSETS:
+        if image is None or len(_visible(job)) >= MAX_ASSETS:
             continue
         path, mime = image
-        asset = new_asset(job_id, f"{found['name']} ({name})", path.read_bytes(), path.suffix.lower().replace(".jpeg", ".jpg"), mime,
-                          PERMITTED, "세모귀 가상 캐릭터 (팀 제작)")
-        asset["fixture"] = f"{found['id']}/{name}"
+        source = "세모귀 가상 캐릭터 (팀 제작)" if found["source"] == "team" else "직접 만든 가상 캐릭터 (사용자 제공)"
+        asset = new_asset(job_id, f"{found['name']} 그림", path.read_bytes(), path.suffix.lower().replace(".jpeg", ".jpg"), mime, PERMITTED, source)
+        asset["fixture"] = key
         job["assets"].append(asset)
+        asset_id = asset["id"]
+    slot.update({k: found[k] for k in news.CHARACTER_FIELDS}, id=found["id"], assetId=asset_id)
+    _put_news_setting(job, job["newsSetting"])
     save(job)
     return job
+
+
+def set_news_character_image(job_id: str, index: int, asset: dict) -> dict:
+    """'캐릭터 그림 올리기': 올린 그림을 작업 이미지로 저장하고 그 캐릭터 칸에 연결합니다. 배경 제거는 다른 이미지와 같게 씁니다."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    slot = _news_slot(job, index, grow=True)
+    job["assets"].append(asset)
+    slot["assetId"] = asset["id"]
+    _put_news_setting(job, job["newsSetting"])
+    save(job)
+    return job
+
+
+def save_news_character(job_id: str, index: int) -> tuple[dict, dict]:
+    """캐릭터 칸을 '내 캐릭터'로 저장합니다 (이 PC의 web/data/characters). 연결된 그림도 함께 (배경 제거를 켰으면 그 그림)."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    slot = _news_slot(job, index)
+    image = None
+    asset = next((a for a in _visible(job) if a["id"] == slot["assetId"]), None)
+    if asset:
+        cut = cutout_path(job_id, asset) if asset.get("useVariant") == "cutout" else None
+        image = (cut or uploads_dir(job_id) / f"{asset['id']}{asset['ext']}").read_bytes()
+    try:
+        saved = news.save_my_character(slot, image, slot["id"])
+    except news.SettingError as e:
+        raise JobConflict(str(e))
+    slot["id"] = saved["id"]  # 다음에 저장하면 같은 내 캐릭터를 고칩니다
+    if asset and saved["images"]:
+        asset["fixture"] = f"{saved['id']}/{saved['images'][0]}"
+    _put_news_setting(job, job["newsSetting"])
+    save(job)
+    return job, saved
 
 
 def _start_news(job: dict, mode: str, research_mode: str) -> dict:
@@ -1109,6 +1173,9 @@ def remove_asset(job_id: str, asset_id: str) -> dict:
     if _is_processing(asset):
         raise JobConflict("배경 제거가 끝난 뒤에 뺄 수 있어요")
     asset["removed"] = True
+    for c in (job.get("newsSetting") or {}).get("characters", []):
+        if c.get("assetId") == asset_id:
+            c["assetId"] = ""  # 귀여운 소식: 뺀 그림은 캐릭터 칸에서도 끊습니다
     _drop_unusable_images(job)
     save(job)
     return job

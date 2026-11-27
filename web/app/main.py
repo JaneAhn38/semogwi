@@ -196,6 +196,7 @@ class NewsSettingBody(Strict):
 
 class NewsCharacterBody(Strict):
     id: str = Field(min_length=1, max_length=40)
+    index: int = Field(0, ge=0, le=news.MAX_CHARACTERS - 1)  # 0=주인공, 1~4=친구 (다음 빈 번호면 친구를 새로 추가)
 
 
 class TemplateCardEdit(Strict):
@@ -292,7 +293,7 @@ async def options():
                  "exitSides": [{"id": k, "label": v} for k, v in news.EXIT_SIDES.items()],
                  "limits": {"text": news.TEXT_MAX, "character": news.CHARACTER_MAX, "place": news.PLACE_MAX, "goods": news.GOODS_MAX,
                             "collab": news.COLLAB_MAX, "lists": {k: {"count": c, "max": m} for k, (c, m) in news.LISTS.items()},
-                            "goodsItems": news.GOODS_ITEMS, "collabItems": news.COLLAB_ITEMS, "collabItemMax": news.COLLAB_ITEM_MAX}},
+                            "maxCharacters": news.MAX_CHARACTERS, "goodsItems": news.GOODS_ITEMS, "collabItems": news.COLLAB_ITEMS, "collabItemMax": news.COLLAB_ITEM_MAX}},
         "styles": [{"id": k, **v} for k, v in THEMES.items()],
         "cutout": cutout.status(),
         "ai": await asyncio.to_thread(claude_cli.status),
@@ -377,13 +378,76 @@ async def put_news_setting(job_id: str, body: NewsSettingBody):
 
 @app.post("/api/jobs/{job_id}/news/character")
 async def use_news_character(job_id: str, body: NewsCharacterBody):
-    return _call(jobs.use_news_character, job_id, body.id)
+    return _call(jobs.use_news_character, job_id, body.id, body.index)
+
+
+def _news_index(index: int) -> int:
+    if not 0 <= index < news.MAX_CHARACTERS:
+        raise HTTPException(400, "캐릭터 칸 번호가 올바르지 않아요")
+    return index
+
+
+@app.post("/api/jobs/{job_id}/news/characters/{index}/image")
+async def upload_news_character_image(job_id: str, index: int, image: UploadFile = File(...)):
+    """'캐릭터 그림 올리기'. 사용자가 직접 만들었거나 쓸 권한이 있는 가상 캐릭터 그림이라는 전제로 '허가됨'으로 기록합니다."""
+    _news_index(index)
+    job = jobs.load(job_id)
+    if job is None:
+        raise HTTPException(404, "작업을 찾을 수 없어요")
+    if len([a for a in job["assets"] if not a["removed"]]) >= MAX_IMAGES:
+        raise HTTPException(400, f"이미지는 {MAX_IMAGES}장까지 올릴 수 있어요")
+    name, data, ext, mime = await _read_image(image)
+    if job["state"] != "draft":
+        raise HTTPException(409, "시작한 뒤에는 캐릭터 그림을 바꿀 수 없어요")
+    asset = jobs.new_asset(job_id, name, data, ext, mime, jobs.PERMITTED, "직접 만든 가상 캐릭터 (사용자 제공)")
+    return _call(jobs.set_news_character_image, job_id, index, asset)
+
+
+@app.post("/api/jobs/{job_id}/news/characters/{index}/save")
+async def save_news_character(job_id: str, index: int):
+    """캐릭터 칸을 '내 캐릭터'로 저장 (이 PC에만). 다음 작업에서 목록에서 고를 수 있습니다."""
+    job, saved = _call(jobs.save_news_character, job_id, _news_index(index))
+    return {"job": job, "character": saved}
 
 
 @app.get("/api/news/characters")
 async def news_characters():
-    """팀이 등록한 가상 캐릭터 (web/fixtures/characters)."""
+    """고를 수 있는 가상 캐릭터: 팀 캐릭터(web/fixtures, source=team) + 내 캐릭터(web/data, source=mine)."""
     return {"characters": news.characters()}
+
+
+@app.delete("/api/news/characters/{character_id}")
+async def delete_news_character(character_id: str):
+    try:
+        news.delete_my_character(character_id)
+    except news.SettingError as e:
+        raise HTTPException(409, str(e))
+    return {"characters": news.characters()}
+
+
+@app.get("/api/news/characters/{character_id}/export")
+async def export_news_character(character_id: str):
+    data = news.export_character(character_id)
+    if data is None:
+        raise HTTPException(404, "캐릭터를 찾을 수 없어요")
+    return data
+
+
+@app.post("/api/news/characters/import")
+async def import_news_character(request: Request):
+    """내보낸 캐릭터 JSON(그림 포함)을 내 캐릭터로 저장합니다."""
+    raw = await request.body()
+    if len(raw) > MAX_IMAGE_BYTES * 2:
+        raise HTTPException(400, "파일이 너무 커요 (그림은 10MB까지)")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "JSON 파일을 읽지 못했어요")
+    try:
+        saved = news.import_character(data)
+    except news.SettingError as e:
+        raise HTTPException(400, str(e))
+    return {"character": saved, "characters": news.characters()}
 
 
 @app.get("/api/news/characters/{character_id}/images/{name}")
