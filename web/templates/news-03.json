@@ -1,0 +1,211 @@
+{
+  "id": "news-03",
+  "contentType": "news",
+  "kind": "body",
+  "label": "자세히 보기 (팝업)",
+  "purpose": "팝업: 장소, 운영 시간, 입장 방식",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "place",
+      "label": "장소",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "address",
+      "label": "주소",
+      "type": "text",
+      "max": 40
+    },
+    {
+      "key": "hours",
+      "label": "운영 시간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "closed",
+      "label": "휴무",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "entry",
+      "label": "입장 방식",
+      "type": "multiline",
+      "max": 40
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "자세히 보기"
+    },
+    {
+      "type": "pill",
+      "text": "팝업",
+      "x": 1007,
+      "y": 196,
+      "h": 54,
+      "align": "right",
+      "padX": 26,
+      "fill": "#BFE6D5",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "font": "display",
+      "size": 28,
+      "color": "ink"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 540
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3
+    },
+    {
+      "type": "rows",
+      "items": [
+        {
+          "label": "장소",
+          "field": "place"
+        },
+        {
+          "label": "주소",
+          "field": "address"
+        },
+        {
+          "label": "운영 시간",
+          "field": "hours"
+        },
+        {
+          "label": "휴무",
+          "field": "closed"
+        }
+      ],
+      "x": 112,
+      "y": 318,
+      "rowHeight": 122,
+      "maxRows": 4,
+      "labelWidth": 190,
+      "valueX": 320,
+      "valueWidth": 660,
+      "label": {
+        "font": "display",
+        "size": 32,
+        "color": "inkSoft"
+      },
+      "value": {
+        "font": "display",
+        "size": 38,
+        "minSize": 24,
+        "color": "ink"
+      }
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 860,
+        "w": 936,
+        "h": 280
+      },
+      "radius": 34,
+      "fill": "ink",
+      "if": "entry"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 884,
+        "w": 400,
+        "h": 48
+      },
+      "font": "display",
+      "size": 34,
+      "color": "accent",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "입장 방식",
+      "if": "entry"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 946,
+        "w": 856,
+        "h": 170
+      },
+      "font": "display",
+      "size": 52,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 2,
+      "field": "entry",
+      "minSize": 30
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

@@ -1,0 +1,265 @@
+{
+  "id": "news-02",
+  "contentType": "news",
+  "kind": "body",
+  "label": "한눈에 보기",
+  "purpose": "언제·어디서·무엇을. 날짜를 가장 크게",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "period",
+      "label": "기간",
+      "type": "text",
+      "max": 30,
+      "required": true
+    },
+    {
+      "key": "place",
+      "label": "어디서",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "hours",
+      "label": "운영 시간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "what",
+      "label": "무엇을",
+      "type": "text",
+      "max": 40
+    },
+    {
+      "key": "station",
+      "label": "가까운 역",
+      "type": "text",
+      "max": 20
+    },
+    {
+      "key": "exit",
+      "label": "출구",
+      "type": "text",
+      "max": 12
+    },
+    {
+      "key": "exit_side",
+      "label": "출구 방향",
+      "type": "choice",
+      "default": "right",
+      "options": [
+        {
+          "value": "right",
+          "label": "오른쪽"
+        },
+        {
+          "value": "left",
+          "label": "왼쪽"
+        }
+      ]
+    },
+    {
+      "key": "walk",
+      "label": "걸리는 시간",
+      "type": "text",
+      "max": 12
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "한눈에 보기"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 220
+      },
+      "radius": 40,
+      "fill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 310,
+        "w": 300,
+        "h": 44
+      },
+      "font": "display",
+      "size": 30,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "언제"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 358,
+        "w": 856,
+        "h": 128
+      },
+      "font": "display",
+      "size": 78,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "period",
+      "minSize": 40
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 534,
+        "w": 936,
+        "h": 246
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3
+    },
+    {
+      "type": "rows",
+      "items": [
+        {
+          "label": "어디서",
+          "field": "place"
+        },
+        {
+          "label": "운영",
+          "field": "hours"
+        },
+        {
+          "label": "무엇을",
+          "field": "what"
+        }
+      ],
+      "x": 112,
+      "y": 552,
+      "rowHeight": 70,
+      "maxRows": 3,
+      "labelWidth": 150,
+      "valueX": 280,
+      "valueWidth": 700,
+      "label": {
+        "font": "display",
+        "size": 30,
+        "color": "inkSoft"
+      },
+      "value": {
+        "font": "body",
+        "size": 34,
+        "minSize": 22,
+        "color": "ink"
+      }
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 804,
+        "w": 936,
+        "h": 352
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "if": "place"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 820,
+        "w": 300,
+        "h": 40
+      },
+      "font": "display",
+      "size": 26,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "가상 약도",
+      "if": "place"
+    },
+    {
+      "type": "map",
+      "if": "place",
+      "box": {
+        "x": 72,
+        "y": 850,
+        "w": 936,
+        "h": 300
+      },
+      "station": "station",
+      "exit": "exit",
+      "side": "exit_side",
+      "walk": "walk",
+      "place": "place"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

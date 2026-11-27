@@ -237,9 +237,10 @@ def test_bad_templates_are_rejected(tmp_path):
 
 def test_options_send_templates_without_reference_data(client):
     options = client.get("/api/options").json()
-    assert len([t for t in options["templates"] if t[-3:-1] == "-0"]) == 20
+    assert len([t for t in options["templates"] if t[-3:-1] == "-0"]) == 25  # 4유형 × 5장 + 귀여운 소식 5장
+    assert {"news-03-goods", "news-03-collab"} <= set(options["templates"])  # 귀여운 소식 3장의 굿즈·콜라보 판
     assert "character-04-v1" in options["templates"]  # 예전에 저장한 친구와 TMI 카드를 그대로 그리기 위한 판
-    assert options["templateTypes"] == sorted(TYPES)
+    assert options["templateTypes"] == sorted(TYPES + ["news"])
     assert "reference" not in options["templates"]["goods-02"] and "sample" not in options["templates"]["goods-02"]
     assert {t["label"] for t in options["contentTypes"]} == {"캐릭터 소개", "귀여운 소식", "굿즈 판매", "콜라보", "팝업스토어"}
 

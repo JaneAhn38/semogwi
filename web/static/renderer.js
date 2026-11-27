@@ -534,6 +534,96 @@ const SemogwiRenderer = (() => {
     return total() > el.maxWidth;
   }
 
+  // 종류 배지 (귀여운 소식 표지): 목록의 글자마다 정해진 색(colors)의 알약을 나란히 그립니다. 여러 개를 고를 수 있습니다.
+  function drawBadges(ctx, tpl, el, spec) {
+    const items = (getPath(spec.fields, el.field) || []).filter((t) => typeof t === "string" && t).slice(0, el.maxItems || 3);
+    if (!items.length) return false;
+    let size = el.size;
+    const widths = () => items.map((t) => ctx.measureText(t).width + el.padX * 2);
+    const total = () => widths().reduce((a, b) => a + b, 0) + el.gap * (items.length - 1);
+    setFont(ctx, tpl, el.font, size);
+    while (el.maxWidth && total() > el.maxWidth && size > (el.minSize || size)) {
+      size -= 1;
+      setFont(ctx, tpl, el.font, size);
+    }
+    let cursor = el.align === "center" ? el.x - total() / 2 : el.x;
+    for (const [i, width] of widths().entries()) {
+      paint(ctx, tpl, { type: "rect", box: { x: cursor, y: el.y, w: width, h: el.h }, radius: el.h / 2, fill: (el.colors || {})[items[i]] || el.fill || "accent", stroke: el.stroke, lineWidth: el.lineWidth });
+      setFont(ctx, tpl, el.font, size);
+      ctx.fillStyle = tplColor(tpl, el.color || "ink");
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(items[i], cursor + width / 2, el.y + el.h / 2 + 1);
+      cursor += width + el.gap;
+    }
+    return Boolean(el.maxWidth) && total() > el.maxWidth;
+  }
+
+  // 가상 약도 (귀여운 소식 2장): 실제 지도가 아니라 길 · 역 · 출구 · 핀만 그립니다.
+  // 출구 방향(side)이 left면 역의 왼쪽 출구로 나가 왼쪽 끝의 핀까지, 아니면 오른쪽으로 갑니다. 역이 없으면 핀만 가운데에 둡니다.
+  function drawMap(ctx, tpl, el, spec) {
+    const value = (key) => (key ? getPath(spec.fields, key) : "") || "";
+    const station = value(el.station), exit = value(el.exit), walk = value(el.walk), place = value(el.place);
+    const left = value(el.side) === "left";
+    const { x, y, w, h } = el.box;
+    const road = y + h * 0.62;
+    const overflow = [];
+    const label = (text, key, box, opt) => { if (text && drawTextBox(ctx, tpl, text, { maxLines: 1, valign: "middle", ...opt, box })) overflow.push(key); };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineWidth = 34;
+    ctx.strokeStyle = tplColor(tpl, el.roadColor || "soft");
+    ctx.beginPath();
+    ctx.moveTo(x + 40, road);
+    ctx.lineTo(x + w - 40, road);
+    ctx.stroke();
+    ctx.restore();
+    const pinX = station ? (left ? x + 130 : x + w - 130) : x + w / 2;
+    if (station) {
+      const sx = left ? x + w * 0.7 : x + w * 0.3;
+      const bw = 230, bh = 84;
+      paint(ctx, tpl, { type: "rect", box: { x: sx - bw / 2, y: road - bh / 2, w: bw, h: bh }, radius: 22, fill: "white", stroke: "ink", lineWidth: 4 });
+      label(station, el.station, { x: sx - bw / 2 + 10, y: road - bh / 2, w: bw - 20, h: bh }, { font: "display", size: 34, minSize: 22, color: "ink", align: "center" });
+      const ex = left ? sx - bw / 2 - 46 : sx + bw / 2 + 46;
+      ctx.save();
+      ctx.setLineDash([16, 14]);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = tplColor(tpl, "ink");
+      ctx.beginPath();
+      ctx.moveTo(ex, road);
+      ctx.lineTo(pinX, road);
+      ctx.stroke();
+      ctx.restore();
+      paint(ctx, tpl, { type: "circle", cx: ex, cy: road, r: 24, fill: "accent", stroke: "ink", lineWidth: 4 });
+      label(exit, el.exit, { x: ex - 120, y: road - 96, w: 240, h: 40 }, { font: "display", size: 28, minSize: 20, color: "inkSoft", align: "center" });
+      label(walk, el.walk, { x: (ex + pinX) / 2 - 130, y: road + 34, w: 260, h: 40 }, { font: "body", size: 28, minSize: 20, color: "inkSoft", align: "center" });
+    } else {
+      label(walk, el.walk, { x: pinX - 150, y: road + 34, w: 300, h: 40 }, { font: "body", size: 28, minSize: 20, color: "inkSoft", align: "center" });
+    }
+    // 핀: 채운 물방울 모양 + 가운데 구멍
+    const r = 34, cy = road - 58;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pinX, cy + r * 1.6);
+    ctx.bezierCurveTo(pinX - r * 1.3, cy + r * 0.3, pinX - r * 1.2, cy - r * 1.1, pinX, cy - r * 1.1);
+    ctx.bezierCurveTo(pinX + r * 1.2, cy - r * 1.1, pinX + r * 1.3, cy + r * 0.3, pinX, cy + r * 1.6);
+    ctx.fillStyle = tplColor(tpl, "accent");
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = tplColor(tpl, "ink");
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(pinX, cy - r * 0.15, r * 0.38, 0, Math.PI * 2);
+    ctx.fillStyle = tplColor(tpl, "white");
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    const pw = Math.min(380, w - 40);
+    const px = Math.min(Math.max(pinX - pw / 2, x + 20), x + w - 20 - pw);
+    label(place, el.place, { x: px, y: cy - r * 1.1 - 52, w: pw, h: 44 }, { font: "display", size: 32, minSize: 20, color: "ink", align: "center" });
+    return overflow;
+  }
+
   // 글자 길이에 맞춰 너비가 정해지는 알약·배지. align이 center면 x가 가운데, left면 왼쪽 끝입니다.
   function drawPill(ctx, tpl, el, text) {
     let size = el.size;
@@ -966,6 +1056,8 @@ const SemogwiRenderer = (() => {
       else if (el.type === "star") drawStar(ctx, tpl, el);
       else if (el.type === "rows") mark(drawRows(ctx, tpl, el, spec), el.field);
       else if (el.type === "chips") mark(drawChips(ctx, tpl, el, spec), baseKey(el.field));
+      else if (el.type === "badges") mark(drawBadges(ctx, tpl, el, spec), baseKey(el.field));
+      else if (el.type === "map") mark(drawMap(ctx, tpl, el, spec), "");
       else if (el.type === "bullets") mark(drawBullets(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "pill" || el.type === "text") {
         let value = el.field ? getPath(spec.fields, el.field) : fillTokens(spec, el.text);

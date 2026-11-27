@@ -451,6 +451,82 @@ def examples() -> list[dict]:
     return found
 
 
+# ---------- 고정 템플릿 (web/templates/news-*.json) ----------
+# 카드의 사실 칸(날짜·장소·상품·가격 등)은 데모와 실제 AI 모두 서버가 설정 자료에서 그대로 옮깁니다 (AI가 바꾸지 않음).
+# AI는 짧은 문구 칸(템플릿 필드의 copy: true, 예: 표지 한 줄·마무리 한 줄)만 씁니다.
+DETAIL_TEMPLATES = {"popup": "news-03", "goods": "news-03-goods", "collab": "news-03-collab"}  # 3장: 대표 종류에 따라
+COPY_KEYS = {"hook": ("card-01", "제목 위 한 줄", 28), "wrap": ("card-05", "마무리 한 줄", 30)}  # AI가 쓰는 짧은 문구 칸: (카드, 이름, 글자 수)
+
+
+def template_set(setting: dict) -> list[str]:
+    main = (setting or {}).get("mainKind") or "popup"
+    return ["news-01", "news-02", DETAIL_TEMPLATES.get(main, "news-03"), "news-04", "news-05"]
+
+
+def _with_wa(name: str) -> str:
+    """'세모와' / '다이아와' / '별빛곰과'처럼 받침에 맞춰 '와/과'를 붙입니다."""
+    last = name[-1:] if name else ""
+    has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    return f"{name}{'과' if has_final else '와'}"
+
+
+def what_line(setting: dict) -> str:
+    s = setting
+    name = main_character(s)["name"]
+    kinds = "·".join(KINDS[k] for k in s["kinds"])
+    who = f"{_with_wa(name)} 친구들" if friends(s) else name
+    return f"{who}의 {kinds}".strip() if who else kinds
+
+
+def copy_defaults(setting: dict) -> dict:
+    """AI를 쓰지 않을 때(데모)의 짧은 문구. 설정 자료의 말만 씁니다."""
+    main = main_character(setting)
+    intro = main["intro"] if len(main["intro"]) <= 28 else ""
+    return {"hook": intro or (f"{main['name']}의 새 소식" if main["name"] else ""),
+            "wrap": f"{_with_wa(main['name'])} 함께하는 {setting['title']}"[:30] if main["name"] else setting["title"][:30]}
+
+
+def template_fields(setting: dict, template_id: str, copy: dict | None = None) -> dict:
+    s = setting
+    main = main_character(s)
+    place = s["place"]
+    text = {**copy_defaults(s), **(copy or {})}
+    common = {"period": s["period"], "place": place["name"], "hours": s["hours"]}
+    if template_id == "news-01":
+        return {"title": s["title"], "character_name": main["name"], "hook": text["hook"], "kinds": [KINDS[k] for k in s["kinds"]]}
+    if template_id == "news-02":
+        return {**common, "what": what_line(s)[:40], "station": place["station"], "exit": place["exit"],
+                "exit_side": place["exitSide"] or "right", "walk": place["walk"]}
+    if template_id == "news-03":
+        return {"place": place["name"], "address": place["address"], "hours": s["hours"], "closed": s["closed"], "entry": s["entry"]}
+    if template_id == "news-03-goods":
+        return {"goods": [dict(g) for g in s["goods"]], "seller": s["seller"]}
+    if template_id == "news-03-collab":
+        c = s["collab"]
+        return {"brand": c["brand"], "character_name": main["name"], "benefit": c["benefit"], "items": list(c["items"])}
+    if template_id == "news-04":
+        return {"perks": list(s["perks"]), "how_to": list(s["howTo"]), "notices": list(s["notices"])}
+    if template_id == "news-05":
+        crew = " · ".join(c["name"] for c in friends(s))
+        return {**common, "friends_line": crew[:60], "channel": channel_of(s), "wrap": text["wrap"]}
+    raise KeyError(template_id)
+
+
+TEMPLATE_ROLES = {"news-01": "표지", "news-02": "한눈에 보기", "news-03": "자세히 보기", "news-03-goods": "자세히 보기",
+                  "news-03-collab": "자세히 보기", "news-04": "포인트", "news-05": "정리"}
+
+
+def template_cards(setting: dict, ids: list[str], copy: dict | None = None) -> list[dict]:
+    """템플릿 작업의 구성안 5장. copy: {frame: {필드: 문구}} (AI가 쓴 짧은 문구, 없으면 기본 문구)."""
+    cards = []
+    for n, tid in enumerate(ids):
+        frame = f"card-0{n + 1}"
+        cards.append({"frame": frame, "template": tid, "role": TEMPLATE_ROLES[tid],
+                      "fields": template_fields(setting, tid, (copy or {}).get(frame)),
+                      "source": "" if n == 0 else SOURCE_LINE, "sourceIds": []})
+    return cards
+
+
 # ---------- 데모 구성안 (AI 없이 설정 자료를 그대로 옮김) ----------
 CARD_TITLES = ["한눈에 보기", "자세히 보기", "놓치면 안 될 포인트", "정리"]
 

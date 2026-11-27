@@ -1,0 +1,317 @@
+{
+  "id": "news-05",
+  "contentType": "news",
+  "kind": "body",
+  "label": "정리",
+  "purpose": "일정 요약, 채널 안내, 저장 유도",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "period",
+      "label": "기간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "place",
+      "label": "장소",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "hours",
+      "label": "운영 시간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "friends_line",
+      "label": "함께하는 친구",
+      "type": "text",
+      "max": 60
+    },
+    {
+      "key": "channel",
+      "label": "채널 안내",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "wrap",
+      "label": "마무리 한 줄",
+      "type": "text",
+      "max": 30,
+      "copy": true,
+      "hint": "설정 자료에 있는 내용만, 짧게"
+    }
+  ],
+  "images": [
+    {
+      "key": "character_image",
+      "label": "주인공 그림 (작게)",
+      "hint": "표지와 같은 캐릭터 그림이 자동으로 들어가요"
+    }
+  ],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "한 번에 정리"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 300
+      },
+      "radius": 40,
+      "fill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 306,
+        "w": 300,
+        "h": 44
+      },
+      "font": "display",
+      "size": 28,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "일정 요약"
+    },
+    {
+      "type": "rows",
+      "items": [
+        {
+          "label": "기간",
+          "field": "period"
+        },
+        {
+          "label": "장소",
+          "field": "place"
+        },
+        {
+          "label": "운영",
+          "field": "hours"
+        }
+      ],
+      "x": 112,
+      "y": 356,
+      "rowHeight": 72,
+      "maxRows": 3,
+      "labelWidth": 120,
+      "valueX": 250,
+      "valueWidth": 730,
+      "label": {
+        "font": "display",
+        "size": 30,
+        "color": "inkSoft"
+      },
+      "value": {
+        "font": "display",
+        "size": 36,
+        "minSize": 22,
+        "color": "ink"
+      }
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 608,
+        "w": 936,
+        "h": 50
+      },
+      "font": "display",
+      "size": 30,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "friends_line",
+      "minSize": 20,
+      "prefix": "함께하는 친구 · "
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 676,
+        "w": 640,
+        "h": 156
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 692,
+        "w": 400,
+        "h": 40
+      },
+      "font": "display",
+      "size": 26,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "채널 안내"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 738,
+        "w": 580,
+        "h": 74
+      },
+      "font": "display",
+      "size": 50,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "channel",
+      "minSize": 28
+    },
+    {
+      "type": "circle",
+      "cx": 866,
+      "cy": 754,
+      "r": 118,
+      "fill": "accent"
+    },
+    {
+      "type": "image",
+      "slot": "character_image",
+      "box": {
+        "x": 768,
+        "y": 656,
+        "w": 196,
+        "h": 196
+      },
+      "shape": "circle",
+      "emptyFill": "white"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 862,
+        "w": 936,
+        "h": 150
+      },
+      "radius": 75,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 4
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 862,
+        "w": 856,
+        "h": 150
+      },
+      "font": "display",
+      "size": 56,
+      "color": "ink",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "저장해 두고 꺼내 보세요",
+      "minSize": 36
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 1036,
+        "w": 936,
+        "h": 52
+      },
+      "font": "body",
+      "size": 32,
+      "color": "inkSoft",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "wrap",
+      "minSize": 22
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 1166,
+        "w": 936,
+        "h": 58
+      },
+      "radius": 29,
+      "fill": "soft",
+      "stroke": "accent",
+      "lineWidth": 2
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 96,
+        "y": 1166,
+        "w": 888,
+        "h": 58
+      },
+      "font": "body",
+      "size": 23,
+      "color": "inkSoft",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

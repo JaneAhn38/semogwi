@@ -190,10 +190,9 @@
         el("div", { class: "news-char-head" },
           thumb,
           el("div", { class: "news-char-title" }, el("b", { textContent: roleOf(i) }),
-            el("small", { class: "hint", textContent: c.id ? (c.id.startsWith("my-") ? "내 캐릭터에서 불러옴" : "팀 캐릭터에서 불러옴") : "직접 입력" })),
+            el("small", { class: "hint", textContent: i === 0 ? "표지와 5장에 그림이 들어가요" : "5장에 이름이 들어가요" })),
           el("div", { class: "news-char-actions" },
             btn(url ? "그림 바꾸기" : "캐릭터 그림 올리기", () => upload.click()),
-            btn("내 캐릭터로 저장", () => opts.onSaveCharacter(i)),
             i > 0 ? btn("빼기", () => removeFriend(i), { "aria-label": `${roleOf(i)} 빼기` }) : null,
             upload)),
         grid);
@@ -204,7 +203,6 @@
       charBox.replaceChildren(...value.characters.map(characterCard),
         value.characters.length < maxChars ? btn(`+ 친구 추가 (${value.characters.length - 1} / ${maxChars - 1}명)`, addFriend, { dataset: { addFriend: "" } }) : null);
       applyDisabled(charBox);
-      if (libraryBox) renderLibrary(); // '친구로 추가' 버튼의 사용 가능 여부가 친구 수에 따라 바뀝니다
     }
 
     function addFriend() {
@@ -222,41 +220,6 @@
       value.characters.splice(i, 1);
       renderCharacters();
       changed();
-    }
-
-    // ---------- 캐릭터 목록: 팀 캐릭터(fixtures) + 내 캐릭터(이 PC) ----------
-    let library = opts.characters || [];
-    const libraryBox = el("div", { class: "news-characters is-wide" });
-    const importInput = el("input", { type: "file", accept: "application/json,.json", hidden: true });
-    importInput.addEventListener("change", () => {
-      const file = importInput.files[0];
-      importInput.value = "";
-      if (file && !disabled) opts.onImportCharacter(file);
-    });
-
-    function libraryItem(c) {
-      const img = c.images && c.images[0]
-        ? el("img", { src: `/api/news/characters/${encodeURIComponent(c.id)}/images/${encodeURIComponent(c.images[0])}`, alt: "", width: 48, height: 48 })
-        : el("span", { class: "news-char-thumb is-empty is-small", textContent: "그림 없음" });
-      const full = value.characters.length >= maxChars;
-      return el("div", { class: "news-character", dataset: { character: c.id } },
-        img,
-        el("div", { class: "news-character-text" },
-          el("b", {}, c.name, c.species ? el("small", { textContent: ` · ${c.species}` }) : null,
-            el("span", { class: `news-badge is-${c.source}`, textContent: c.source === "mine" ? "내 캐릭터" : "팀" })),
-          el("small", { textContent: c.intro })),
-        el("div", { class: "news-char-actions" },
-          btn("주인공으로", () => opts.onUseCharacter(c.id, 0)),
-          btn("친구로 추가", () => opts.onUseCharacter(c.id, value.characters.length), { disabled: full, title: full ? `친구는 ${maxChars - 1}명까지예요` : "" }),
-          btn("JSON 내보내기", () => opts.onExportCharacter(c.id)),
-          c.source === "mine" ? btn("삭제", () => { if (confirm(`내 캐릭터 '${c.name}'을(를) 이 PC에서 지울까요?`)) opts.onDeleteCharacter(c.id); }) : null));
-    }
-
-    function renderLibrary() {
-      libraryBox.replaceChildren(
-        ...(library.length ? library.map(libraryItem) : [el("p", { class: "hint", textContent: "아직 고를 수 있는 캐릭터가 없어요. 아래에 직접 입력하고 '내 캐릭터로 저장'하면 다음에도 쓸 수 있어요." })]),
-        el("div", { class: "news-tools" }, btn("캐릭터 JSON 불러오기", () => importInput.click()), importInput));
-      applyDisabled(libraryBox);
     }
 
     function applyDisabled(box) {
@@ -305,7 +268,7 @@
         "팀이 만든 가상 캐릭터와 지어낸 행사·상품·브랜드만 적어 주세요. 실제 브랜드 이름은 쓰지 않아요. AI는 여기 적힌 내용만 쓰고, 웹 조사는 하지 않아요.",
         el("br"), el("small", { textContent: `모든 카드 하단: ${cfg.disclaimer || ""}` })),
       tools,
-      section("character", "가상 캐릭터", "주인공 1명(필수)과 친구를 4명까지 넣을 수 있어요. 목록에서 고르거나 아래에 직접 입력하세요.", libraryBox, charBox),
+      section("character", "가상 캐릭터", "주인공 1명(필수)과 친구를 4명까지 적을 수 있어요. 그림은 캐릭터마다 올려 주세요.", charBox),
       section("basic", "소식", "", input("title", "소식 제목 (표지 제목)", { max: text.title, required: true, wide: true }),
         el("div", { class: "news-input is-wide" }, el("span", { class: "news-label" }, "종류 (여러 개 가능)", el("span", { class: "req", textContent: "필수" })), kindBox),
         el("div", { class: "news-input" }, el("label", { htmlFor: "news-mainKind", textContent: "대표 종류 (3장 자세히 보기)" }), mainSelect),
@@ -438,11 +401,6 @@
         value = read();
         renderCharacters();
       },
-      setCharacters(list) {
-        library = list || [];
-        renderLibrary();
-      },
-      download,
       setStatus({ warnings, error } = {}) {
         if (warnings !== undefined) status.warnings = warnings || [];
         if (error !== undefined) status.error = error || "";

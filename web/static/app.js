@@ -1161,11 +1161,12 @@
 
   function renderTypeSwitch() {
     const node = $("type-switch");
-    const show = isTemplateJob() && ["waiting_outline", "waiting_preview", "done"].includes(job.state);
+    // 귀여운 소식은 설정 자료로 만드는 유형이라 다른 유형과 서로 바꾸지 않습니다 (서버도 막음)
+    const show = isTemplateJob() && job.contentType !== "news" && ["waiting_outline", "waiting_preview", "done"].includes(job.state);
     node.hidden = !show;
     if (!show) return;
     const select = el("select", { "aria-label": "디자인 유형", dataset: { typeSelect: "" } },
-      ...options.contentTypes.filter((t) => (options.templateTypes || []).includes(t.id))
+      ...options.contentTypes.filter((t) => (options.templateTypes || []).includes(t.id) && t.id !== "news")
         .map((t) => el("option", { value: t.id, textContent: t.label, selected: t.id === job.contentType })));
     const source = TYPE_SOURCE_TEXT[job.typeSource] || "";
     const reason = job.typeSource === "ai" && job.typeReason ? `: ${job.typeReason}` : "";
@@ -1203,19 +1204,11 @@
 
   async function setupNewsForm() {
     if (!newsAvailable()) return;
-    const [characters, examples] = await Promise.all([
-      api("/api/news/characters").then((r) => r.characters).catch(() => []),
-      api("/api/news/examples").then((r) => r.examples).catch(() => []),
-    ]);
+    const examples = await api("/api/news/examples").then((r) => r.examples).catch(() => []);
     newsForm = window.SemogwiNewsForm.create($("news-form"), {
-      news: options.news, characters, examples,
+      news: options.news, examples,
       onChange: () => scheduleNewsSave(),
-      onUseCharacter: (id, index) => newsJobAction("news/character", () => jsonInit("POST", { id, index })),
       onUploadImage: (index, file) => uploadNewsCharacterImage(index, file),
-      onSaveCharacter: (index) => saveNewsCharacter(index),
-      onDeleteCharacter: (id) => newsLibraryAction(() => api(`/api/news/characters/${encodeURIComponent(id)}`, { method: "DELETE" })),
-      onExportCharacter: (id) => exportNewsCharacter(id),
-      onImportCharacter: (file) => importNewsCharacter(file),
       assetUrl: (assetId) => (job && job.assets.some((a) => a.id === assetId && !a.removed) ? assetUrl(assetId, preferredVariant(assetId)) : ""),
     });
   }
@@ -1249,56 +1242,6 @@
     if (await newsJobAction(`news/characters/${index}/image`, () => ({ method: "POST", body: data }))) {
       show("form-note", "캐릭터 그림을 올렸어요. 오른쪽 이미지 목록에서 배경 제거를 할 수 있어요.");
     }
-  }
-
-  async function saveNewsCharacter(index) {
-    show("form-error", "");
-    try {
-      await flushNewsSetting();
-      const result = await api(`/api/jobs/${job.id}/news/characters/${index}/save`, { method: "POST" });
-      await setJob(result.job);
-      newsForm.set(job.newsSetting);
-      await refreshNewsCharacters();
-      show("form-note", `'${result.character.name}'을(를) 내 캐릭터로 저장했어요. 이 PC에서 다음에도 목록에서 고를 수 있어요.`);
-    } catch (error) {
-      show("form-error", error.message);
-    }
-  }
-
-  async function refreshNewsCharacters() {
-    newsForm.setCharacters((await api("/api/news/characters")).characters);
-  }
-
-  async function newsLibraryAction(call) {
-    show("form-error", "");
-    try {
-      newsForm.setCharacters((await call()).characters);
-    } catch (error) {
-      show("form-error", error.message);
-    }
-  }
-
-  async function exportNewsCharacter(id) {
-    try {
-      const data = await api(`/api/news/characters/${encodeURIComponent(id)}/export`);
-      newsForm.download(data, `캐릭터-${data.character.name}.json`);
-    } catch (error) {
-      show("form-error", error.message);
-    }
-  }
-
-  async function importNewsCharacter(file) {
-    let body;
-    try {
-      body = JSON.stringify(JSON.parse(await file.text()));
-    } catch {
-      return show("form-error", "캐릭터 JSON 파일을 읽지 못했어요.");
-    }
-    await newsLibraryAction(async () => {
-      const result = await api("/api/news/characters/import", { method: "POST", headers: { "Content-Type": "application/json" }, body });
-      show("form-note", `'${result.character.name}'을(를) 내 캐릭터로 불러왔어요. 목록에서 주인공이나 친구로 넣어 주세요.`);
-      return result;
-    });
   }
 
   function applyNewsMode() {

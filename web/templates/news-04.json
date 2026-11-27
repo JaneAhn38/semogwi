@@ -1,0 +1,343 @@
+{
+  "id": "news-04",
+  "contentType": "news",
+  "kind": "body",
+  "label": "놓치면 안 될 포인트",
+  "purpose": "한정 특전, 예약·구매 방법, 주의사항 체크리스트",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "perks",
+      "label": "한정 특전",
+      "type": "list",
+      "maxItems": 4,
+      "itemMax": 40
+    },
+    {
+      "key": "how_to",
+      "label": "예약·구매 방법",
+      "type": "list",
+      "maxItems": 4,
+      "itemMax": 40
+    },
+    {
+      "key": "notices",
+      "label": "주의사항",
+      "type": "list",
+      "maxItems": 5,
+      "itemMax": 40
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "놓치면 안 될 포인트"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 270
+      },
+      "radius": 34,
+      "fill": "accent",
+      "if": "perks"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 306,
+        "w": 400,
+        "h": 48
+      },
+      "font": "display",
+      "size": 34,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "한정 특전",
+      "if": "perks"
+    },
+    {
+      "type": "bullets",
+      "field": "perks",
+      "x": 116,
+      "y": 392,
+      "pitch": 50,
+      "textX": 150,
+      "width": 820,
+      "maxItems": 4,
+      "bullet": "★",
+      "font": "body",
+      "size": 30,
+      "minSize": 22,
+      "color": "ink"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 580,
+        "w": 936,
+        "h": 270
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "if": "how_to"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 596,
+        "w": 400,
+        "h": 48
+      },
+      "font": "display",
+      "size": 34,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "예약·구매 방법",
+      "if": "how_to"
+    },
+    {
+      "type": "bullets",
+      "field": "how_to",
+      "x": 116,
+      "y": 682,
+      "pitch": 50,
+      "textX": 150,
+      "width": 820,
+      "maxItems": 4,
+      "bullet": "→",
+      "font": "body",
+      "size": 30,
+      "minSize": 22,
+      "color": "ink"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 870,
+        "w": 936,
+        "h": 288
+      },
+      "radius": 34,
+      "fill": "ink",
+      "if": "notices"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 884,
+        "w": 500,
+        "h": 46
+      },
+      "font": "display",
+      "size": 32,
+      "color": "accent",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "주의사항 체크리스트",
+      "if": "notices"
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 958,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": "notices.0"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 936,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.0",
+      "minSize": 20
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1002,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": "notices.1"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 980,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.1",
+      "minSize": 20
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1046,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": "notices.2"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 1024,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.2",
+      "minSize": 20
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1090,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": "notices.3"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 1068,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.3",
+      "minSize": 20
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1134,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": "notices.4"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 1112,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.4",
+      "minSize": 20
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

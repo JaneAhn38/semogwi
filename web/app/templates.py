@@ -19,11 +19,11 @@ from .provider import FRAMES
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 FORMAT = 3
-ENABLED_TYPES = {"character", "goods", "collab", "popup"}  # 템플릿을 쓰는 유형. 테스트에서 비워 기존 방식을 검사할 수 있습니다
+ENABLED_TYPES = {"character", "goods", "collab", "popup", "news"}  # 템플릿을 쓰는 유형. 테스트에서 비워 기존 방식을 검사할 수 있습니다
 FIELD_TYPES = {"text", "multiline", "list", "items", "pairs", "flag", "choice"}  # choice: 정해진 선택지 중 하나
 ITEM_FIELD_TYPES = {"text", "multiline"}
 ELEMENT_TYPES = {"header", "footer", "rect", "circle", "line", "text", "image", "rows", "chips", "pill", "bullets", "check", "asset", "star", "stack", "columns",
-                 "profile"}
+                 "profile", "badges", "map"}  # badges·map: 귀여운 소식 (종류 배지, 가상 약도)
 FREE = "free"  # 자유 구성 카드 (<유형>-free.json). card-02 ~ card-05에서 확보된 자료에 맞춰 AI가 고릅니다
 MULTILINE_MAX_LINES = 2
 DEMO_SOURCE = "출처: 데모 (실제 출처 아님)"
@@ -192,6 +192,15 @@ def _check_template(tpl: dict, name: str) -> None:
                     raise TemplateError(f"{name}: profile의 {part}는 {field_type} 필드여야 해요")
             if not el.get("name") or not el.get("rows") or el.get("slot") not in slots:
                 raise TemplateError(f"{name}: profile에는 name·rows 필드와 이미지 자리가 있어야 해요")
+        if kind == "badges" and (fields.get(el.get("field")) or {}).get("type") != "list":
+            raise TemplateError(f"{name}: badges는 list 필드여야 해요")
+        if kind == "map":
+            # 가상 약도: 역·출구·출구 방향·걸리는 시간·장소 칸 (모두 선택). 출구 방향은 left 또는 right
+            for part in ("station", "exit", "side", "walk", "place"):
+                if el.get(part) and (fields.get(el[part]) or {}).get("type") not in ("text", "choice"):
+                    raise TemplateError(f"{name}: map의 {part}는 text 또는 choice 필드여야 해요")
+            if not el.get("box"):
+                raise TemplateError(f"{name}: map에는 box가 있어야 해요")
         if (el.get("fallback") or el.get("prefix")) and not el.get("field"):
             raise TemplateError(f"{name}: fallback·prefix는 field가 있는 글자 요소에만 쓸 수 있어요")
         # fallback: 값이 비었을 때 보여 줄 기본 안내 문구. 고정 문구처럼 자리표시를 쓰면 안 됩니다

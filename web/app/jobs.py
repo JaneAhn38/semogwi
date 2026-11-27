@@ -503,6 +503,26 @@ def save_news_character(job_id: str, index: int) -> tuple[dict, dict]:
     return job, saved
 
 
+def _news_template_cards(job: dict, copy: dict | None = None) -> list[dict]:
+    """귀여운 소식 템플릿 작업의 구성안 5장. 사실 칸은 설정 자료 그대로, copy는 AI가 쓴 짧은 문구 {frame: {필드: 문구}}."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    return [{**raw, "fields": templates.clean_fields(templates.TEMPLATES[raw["template"]], raw["fields"])}
+            for raw in news.template_cards(setting, job["templateSet"], copy)]
+
+
+def _news_slot_images(job: dict) -> None:
+    """주인공 그림을 표지와 5장의 캐릭터 자리에 넣습니다 (비어 있는 자리만. 사용자가 바꾼 그림은 두고, 배경 제거를 켰으면 누끼)."""
+    if job["contentType"] != news.TYPE_ID or not templates.is_template_job(job) or not job.get("newsSetting"):
+        return
+    asset_id = news.main_character(job["newsSetting"])["assetId"]
+    asset = next((a for a in _visible(job) if a["id"] == asset_id and usable_asset(a)), None)
+    if asset is None:
+        return
+    for slots in (job.get("slotImages") or {}).values():
+        if "character_image" in slots and not slots["character_image"]:
+            slots["character_image"] = _slot_image(asset["id"], _variant_for(asset))
+
+
 def _start_news(job: dict, mode: str, research_mode: str) -> dict:
     if research_mode == "saved":
         raise JobConflict("귀여운 소식은 조사 자료를 쓰지 않아요. 설정 자료로 시작해 주세요")
@@ -519,6 +539,8 @@ def _start_news(job: dict, mode: str, research_mode: str) -> dict:
     job["topic"] = job["newsSetting"]["title"]
     job["newsWarnings"] = news.brand_warnings(job["newsSetting"])
     _apply_type(job, news.TYPE_ID, "user")
+    if templates.is_template_job(job):
+        job["templateSet"] = news.template_set(job["newsSetting"])  # 3장은 대표 종류(팝업·굿즈·콜라보)의 템플릿
     _set_step(job, "input", "done")
     _set_step(job, "research", "skipped")  # 웹 조사를 하지 않습니다
     job["state"] = "running"
@@ -1467,8 +1489,8 @@ def clear_unsupported(job: dict, frames: list[str] | None = None) -> None:
     공식 우선 항목이거나 바뀌기 쉬운 정보인 한 줄 칸만 비우고, 꼭 필요한 칸·여러 줄 글·목록은 남겨 경고로 안내합니다 (제작을 멈추지 않게).
     사용자가 직접 고친 카드는 건드리지 않습니다. 비운 값은 card.cleared에 남겨 구성안에서 알려 줍니다.
     """
-    if not job.get("research") or not templates.is_template_job(job) or not job.get("outline"):
-        return
+    if not job.get("research") or not templates.is_template_job(job) or not job.get("outline") or job["contentType"] == news.TYPE_ID:
+        return  # 귀여운 소식의 사실 칸은 서버가 설정 자료에서 옮긴 값이라 비우지 않습니다
     cards = [c for c in job["outline"]["cards"] if (frames is None or c["frame"] in frames) and not c.get("edited")]
     if not cards:
         return
@@ -1526,7 +1548,9 @@ def _check_free_card(card: dict, items: dict, notes: dict, strict: bool = False)
 
 def _make_outline(job: dict) -> None:
     version = (job["outline"]["version"] + 1) if job.get("outline") else 1
-    if templates.is_template_job(job):
+    if templates.is_template_job(job) and job["contentType"] == news.TYPE_ID:
+        made = _news_template_cards(job)  # 귀여운 소식: 데모도 설정 자료의 값을 그대로 옮깁니다 (예시 문구 아님)
+    elif templates.is_template_job(job):
         old = {c["frame"]: c for c in (job.get("outline") or {}).get("cards", [])}
         made = [templates.keep_user_fields(old.get(frame), templates.demo_card(job, frame, version - 1)) for frame in FRAMES]
         if friend_pick.chosen(job):
@@ -1541,6 +1565,7 @@ def _make_outline(job: dict) -> None:
     job["outline"] = {"version": version, "cards": cards, "approved": False, "issues": {},
                       "otherNames": (job.get("outline") or {}).get("otherNames", [])}
     _ensure_slot_images(job)
+    _news_slot_images(job)
     friends.sync(job)
     # 귀여운 소식은 데모에서도 설정 자료 대조·브랜드 경고를 합니다 (조사 출처 검사는 없음)
     job["outline"]["issues"] = _issues(job) if job["contentType"] == news.TYPE_ID else _base_issues(job, cards)
@@ -1662,6 +1687,7 @@ def _apply_outline_result(job: dict, result: dict) -> None:
     job["outline"] = {"version": version, "cards": cards, "approved": False, "issues": {},
                       "otherNames": (job.get("outline") or {}).get("otherNames", [])}
     _ensure_slot_images(job)
+    _news_slot_images(job)
     friends.sync(job)
     clear_unsupported(job)  # AI가 조사에 없는 날짜·가격·장소 등을 써 넣었으면 비우고 알립니다
     job["outline"]["issues"] = _issues(job)
@@ -1672,7 +1698,7 @@ def _apply_outline_result(job: dict, result: dict) -> None:
 def _refresh_gap(job: dict) -> None:
     """자료 부족 안내(무엇이 왜 부족한지). 진행을 막는 데는 쓰지 않고, 공식 확인 여부와도 따로 둡니다."""
     research = job.get("research") or {}
-    if not templates.is_template_job(job) or not _is_ai(job) or not research:
+    if not templates.is_template_job(job) or not _is_ai(job) or not research or job["contentType"] == news.TYPE_ID:
         return
     job["researchGap"] = research_items.gap_report(job["contentType"], research.get("items"), research.get("missing"))
 
@@ -2159,10 +2185,15 @@ def change_card_template(job_id: str, frame: str, template_id: str) -> dict:
 def regenerate_outline_card(job_id: str, frame: str) -> dict:
     job = _require(job_id, "waiting_outline", "waiting_preview", "done")
     card = _outline_card(job, frame)
-    if _is_ai(job):
+    news_template = templates.is_template_job(job) and job["contentType"] == news.TYPE_ID
+    if _is_ai(job) and not news_template:
         return _start_outline_rewrite(job, [frame], new_version=False)
     count = card["regenCount"] + 1
-    if templates.is_template_job(job):
+    if news_template:
+        # 귀여운 소식: AI를 다시 부르지 않고 설정 자료의 값으로 되돌립니다 (짧은 문구는 지금 문구를 그대로 둠)
+        copy = {k: v for k, v in card["fields"].items() if k in news.COPY_KEYS}
+        new = next(c for c in _news_template_cards(job, {frame: copy}) if c["frame"] == frame)
+    elif templates.is_template_job(job):
         new = templates.keep_user_fields(card, templates.demo_card(job, frame, job["outline"]["version"] + count))
     else:
         new = get_provider().create_outline_card(job, frame, job["outline"]["version"] + count)

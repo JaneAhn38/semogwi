@@ -567,13 +567,9 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-char-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .news-char-thumb { flex: none; width: 64px; height: 64px; object-fit: contain; background: var(--cream); border-radius: 12px; }
 .news-char-thumb.is-empty { display: grid; place-items: center; color: var(--ink-soft); font-size: .72rem; border: 2px dashed var(--line); }
-.news-char-thumb.is-small { width: 48px; height: 48px; }
 .news-char-title { display: grid; flex: 1 1 100px; min-width: 0; }
 .news-char-title .hint { margin: 0; }
 .news-char-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.news-character { flex-wrap: wrap; }
-.news-badge { margin-left: 6px; padding: 1px 7px; font-size: .72rem; font-weight: 400; background: var(--lavender-soft); border-radius: 999px; }
-.news-badge.is-mine { background: var(--mint-soft); color: var(--mint-deep); }
 @media (max-width: 520px) {
   .news-grid { grid-template-columns: minmax(0, 1fr); }
   .news-row { grid-template-columns: 18px minmax(0, 1fr); }
