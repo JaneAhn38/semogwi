@@ -1204,9 +1204,8 @@
 
   async function setupNewsForm() {
     if (!newsAvailable()) return;
-    const examples = await api("/api/news/examples").then((r) => r.examples).catch(() => []);
     newsForm = window.SemogwiNewsForm.create($("news-form"), {
-      news: options.news, examples,
+      news: options.news,
       onChange: () => scheduleNewsSave(),
       onUploadImage: (index, file) => uploadNewsCharacterImage(index, file),
       assetUrl: (assetId) => (job && job.assets.some((a) => a.id === assetId && !a.removed) ? assetUrl(assetId, preferredVariant(assetId)) : ""),

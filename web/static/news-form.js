@@ -1,6 +1,6 @@
 // 귀여운 소식: 소식 정보 입력 양식 (2026-11-27)
 // - 맨 위에서 정보 종류(실제 정보 / 가상 정보)를 꼭 고릅니다. 실제 정보면 공식 출처(표시 이름 필수, 링크 선택)를 받습니다.
-// - 화면 양식으로 입력하거나 JSON으로 불러오기/내보내기 합니다. 형식은 서버의 app/news.py와 같습니다.
+// - 화면 양식으로만 입력합니다 (예시·JSON 불러오기 없음. 예시 설정은 web/fixtures/news에 테스트용으로만 둠). 형식은 서버의 app/news.py와 같습니다.
 // - 저장·검사는 서버가 합니다. 여기서는 값을 모아 onChange로 넘기고, 꼭 필요한 칸과 (가상 정보일 때) 브랜드 경고를 보여 줍니다.
 (() => {
   "use strict";
@@ -121,45 +121,6 @@
         el("h3", { textContent: title }), hint ? el("p", { class: "hint", textContent: hint }) : null, el("div", { class: "news-grid" }, ...children));
       sections[key] = node;
       return node;
-    }
-
-    // ---------- 불러오기 / 내보내기 ----------
-    const exampleSelect = el("select", { "aria-label": "예시 소식" }, el("option", { value: "", textContent: "예시 고르기" }),
-      ...(opts.examples || []).map((e) => el("option", { value: e.id, textContent: e.name })));
-    const fileInput = el("input", { type: "file", accept: "application/json,.json", hidden: true });
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files[0];
-      fileInput.value = "";
-      if (!file) return;
-      try {
-        const data = JSON.parse(await file.text());
-        load(data && data.setting ? data.setting : data);
-        status.error = "";
-      } catch {
-        status.error = "JSON 파일을 읽지 못했어요. 내보내기로 받은 파일 형식인지 확인해 주세요.";
-      }
-      renderStatus();
-    });
-    const tools = el("div", { class: "news-tools" },
-      exampleSelect,
-      el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: "예시 불러오기", onclick: () => {
-        const found = (opts.examples || []).find((e) => e.id === exampleSelect.value);
-        if (found && confirmReplace()) load(found.setting);
-      } }),
-      el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: "JSON 불러오기", onclick: () => { if (confirmReplace()) fileInput.click(); } }),
-      el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: "JSON 내보내기", onclick: exportJson }),
-      fileInput);
-
-    function confirmReplace() {
-      const filled = value.title || value.period || value.characters[0].name;
-      return !filled || confirm("지금 입력한 정보를 불러온 내용으로 바꿀까요?");
-    }
-
-    function exportJson() {
-      // 그림 연결(assetId)은 이 작업에만 있는 값이라 빼고 내보냅니다. 캐릭터 그림은 캐릭터 JSON으로 건네요
-      const setting = read();
-      setting.characters = setting.characters.map((c) => ({ ...c, assetId: "" }));
-      download({ name: value.title || "귀여운 소식 설정", setting }, `${value.title || "귀여운소식"}.json`);
     }
 
     // ---------- 가상 캐릭터: 직접 입력 (주인공 1 + 친구 최대 4) ----------
@@ -309,7 +270,6 @@
         el("h3", {}, "이 소식은 어떤 정보인가요?", el("span", { class: "req", textContent: "필수" })), infoBox, infoHint,
         el("p", { class: "hint", textContent: "어느 쪽이든 웹 조사는 하지 않고, 여기 입력한 정보로만 카드를 만들어요." })),
       officialBox,
-      tools,
       section("character", "캐릭터", "주인공 1명(필수)과 친구를 4명까지 적을 수 있어요. 그림은 캐릭터마다 올려 주세요.", charBox),
       section("basic", "소식", "", input("title", "소식 제목 (표지 제목)", { max: text.title, required: true, wide: true }),
         el("div", { class: "news-input is-wide" }, el("span", { class: "news-label" }, "종류 (여러 개 가능)", el("span", { class: "req", textContent: "필수" })), kindBox),
@@ -389,21 +349,6 @@
       syncKinds();
       syncInfo();
       renderStatus();
-    }
-
-    function download(data, name) {
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const link = el("a", { href: URL.createObjectURL(blob), download: name.replace(/[\\/:*?"<>|\s]+/g, "-") });
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    }
-
-    function load(raw) {
-      value = normalize(raw);
-      fill();
-      if (!disabled) opts.onChange(clone(value));
     }
 
     function renderStatus() {

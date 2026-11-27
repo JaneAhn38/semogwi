@@ -464,12 +464,6 @@ async def news_character_image(character_id: str, name: str):
     return FileResponse(found[0], media_type=found[1])
 
 
-@app.get("/api/news/examples")
-async def news_examples():
-    """예시 설정 자료 (web/fixtures/news). 화면의 'JSON 불러오기'와 같은 형식입니다."""
-    return {"examples": news.examples()}
-
-
 # ---------- 조사 자료 보관함 ----------
 @app.get("/api/research-library")
 async def research_library_versions(topic: str = "", contentType: str = ""):
