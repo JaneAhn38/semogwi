@@ -241,7 +241,7 @@ def test_options_send_templates_without_reference_data(client):
     assert "character-04-v1" in options["templates"]  # 예전에 저장한 친구와 TMI 카드를 그대로 그리기 위한 판
     assert options["templateTypes"] == sorted(TYPES)
     assert "reference" not in options["templates"]["goods-02"] and "sample" not in options["templates"]["goods-02"]
-    assert {t["label"] for t in options["contentTypes"]} == {"캐릭터 소개", "굿즈 판매", "콜라보", "팝업스토어"}
+    assert {t["label"] for t in options["contentTypes"]} == {"캐릭터 소개", "귀여운 소식", "굿즈 판매", "콜라보", "팝업스토어"}
 
 
 def test_static_files_are_revalidated(client):

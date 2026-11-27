@@ -16,9 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import asyncio
 
-from . import access, claude_cli, cutout, detail_images, jobs, research_library, site_policy, templates
+from . import access, claude_cli, cutout, detail_images, jobs, news, research_library, site_policy, templates
 from .outline import CardEdit
-from .provider import CONTENT_TYPES, DEFAULT_THEME, THEMES
+from .provider import CONTENT_TYPES, DEFAULT_THEME, LEGACY_TYPES, THEMES
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -26,7 +26,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 TOPIC_MAX = 30
 URL_MAX = 500
 SOURCE_MAX = 100
-MAX_IMAGES = 12  # 구성안에서 카드마다 이미지를 올릴 수 있어 넉넉히 둡니다 (캐릭터 템플릿 이미지 자리 7개)
+MAX_IMAGES = jobs.MAX_ASSETS  # 12장. 구성안에서 카드마다 이미지를 올릴 수 있어 넉넉히 둡니다 (캐릭터 템플릿 이미지 자리 7개)
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 DESIGN_REQUEST_MAX = 200
 RIGHTS = ("허가됨", "확인 필요", "허가 안 됨")
@@ -189,6 +189,15 @@ class ContentTypeBody(Strict):
     contentType: str
 
 
+class NewsSettingBody(Strict):
+    """귀여운 소식 설정 자료. 형식·글자 수는 app/news.py가 검사합니다 (알 수 없는 키는 버림)."""
+    setting: dict
+
+
+class NewsCharacterBody(Strict):
+    id: str = Field(min_length=1, max_length=40)
+
+
 class TemplateCardEdit(Strict):
     """고정 템플릿 카드 수정. 필드 값의 형식과 글자 수는 템플릿 정의로 jobs에서 검사합니다."""
     role: str = Field(max_length=50)
@@ -276,7 +285,14 @@ def _call(fn, *args):
 @app.get("/api/options")
 async def options():
     return {
-        "contentTypes": [{"id": k, "label": v} for k, v in CONTENT_TYPES.items()],
+        # legacy: 예전 유형 (새로 만들기에서는 숨기고, 예전 작업의 이름 표시에만 씀)
+        "contentTypes": [{"id": k, "label": v, "legacy": k in LEGACY_TYPES} for k, v in CONTENT_TYPES.items()],
+        "news": {"kinds": [{"id": k, "label": v, "color": news.KIND_COLORS[k]} for k, v in news.KINDS.items()],
+                 "accent": news.ACCENT, "disclaimer": news.DISCLAIMER, "defaultChannel": news.DEFAULT_CHANNEL,
+                 "exitSides": [{"id": k, "label": v} for k, v in news.EXIT_SIDES.items()],
+                 "limits": {"text": news.TEXT_MAX, "character": news.CHARACTER_MAX, "place": news.PLACE_MAX, "goods": news.GOODS_MAX,
+                            "collab": news.COLLAB_MAX, "lists": {k: {"count": c, "max": m} for k, (c, m) in news.LISTS.items()},
+                            "goodsItems": news.GOODS_ITEMS, "collabItems": news.COLLAB_ITEMS, "collabItemMax": news.COLLAB_ITEM_MAX}},
         "styles": [{"id": k, **v} for k, v in THEMES.items()],
         "cutout": cutout.status(),
         "ai": await asyncio.to_thread(claude_cli.status),
@@ -285,7 +301,7 @@ async def options():
         "templates": templates.public_templates(),
         "templateTypes": sorted(t for t in CONTENT_TYPES if templates.enabled(t)),
         # 서버가 제공하는 기능. 화면(app.js)만 새 파일이고 서버가 예전 코드로 실행 중이면 화면이 알아채고 안내합니다
-        "features": ["libraryManage", "moreResearch", "notesSource"],
+        "features": ["libraryManage", "moreResearch", "notesSource", "news"],
     }
 
 
@@ -346,10 +362,42 @@ async def update_input(job_id: str, body: InputBody):
 
 @app.post("/api/jobs/{job_id}/start")
 async def start_job(job_id: str, body: InputBody):
-    topic, content_type, url = _check_input(body.topic, body.contentType, body.url)
+    # 귀여운 소식은 주제 대신 설정 자료의 소식 제목을 씁니다
+    topic, content_type, url = _check_input(body.topic, body.contentType, body.url, require_topic=body.contentType != news.TYPE_ID)
     notes_url = _check_notes_source(body.notesKind, body.notesUrl)
     _call(jobs.update_input, job_id, topic, content_type, url, body.notes.strip(), body.notesKind, notes_url)
     return _call(jobs.start, job_id, body.mode, body.researchMode, body.researchVersion)
+
+
+# ---------- 귀여운 소식 (가상 설정 자료) ----------
+@app.put("/api/jobs/{job_id}/news/setting")
+async def put_news_setting(job_id: str, body: NewsSettingBody):
+    return _call(jobs.set_news_setting, job_id, body.setting)
+
+
+@app.post("/api/jobs/{job_id}/news/character")
+async def use_news_character(job_id: str, body: NewsCharacterBody):
+    return _call(jobs.use_news_character, job_id, body.id)
+
+
+@app.get("/api/news/characters")
+async def news_characters():
+    """팀이 등록한 가상 캐릭터 (web/fixtures/characters)."""
+    return {"characters": news.characters()}
+
+
+@app.get("/api/news/characters/{character_id}/images/{name}")
+async def news_character_image(character_id: str, name: str):
+    found = news.character_image(character_id, name)
+    if found is None:
+        raise HTTPException(404, "이미지를 찾을 수 없어요")
+    return FileResponse(found[0], media_type=found[1])
+
+
+@app.get("/api/news/examples")
+async def news_examples():
+    """예시 설정 자료 (web/fixtures/news). 화면의 'JSON 불러오기'와 같은 형식입니다."""
+    return {"examples": news.examples()}
 
 
 # ---------- 조사 자료 보관함 ----------
