@@ -171,9 +171,25 @@
       const url = c.assetId && opts.assetUrl ? opts.assetUrl(c.assetId) : "";
       const thumb = url ? el("img", { class: "news-char-thumb", src: url, alt: `${c.name || roleOf(i)} 그림` })
         : el("span", { class: "news-char-thumb is-empty", textContent: "그림 없음" });
+      // 끌어다 놓기: 캐릭터 소개 이미지 업로드와 같은 모양(.dropzone)·같은 코드(dropzone.js). 눌러도 파일을 고를 수 있어요
+      const dropNote = el("small", { class: "news-drop-note", role: "alert", hidden: true });
+      const drop = el("div", { class: "dropzone news-char-drop", role: "button", tabIndex: 0,
+        "aria-label": `${roleOf(i)} 그림을 끌어다 놓거나 눌러서 고르기`, onclick: () => { if (!disabled) upload.click(); },
+        onkeydown: (e) => { if ((e.key === "Enter" || e.key === " ") && !disabled) { e.preventDefault(); upload.click(); } } },
+        thumb,
+        el("span", { class: "dropzone-title", textContent: url ? "새 그림을 끌어다 놓아 바꾸기" : "그림을 끌어다 놓거나 눌러서 고르세요" }),
+        el("small", { textContent: "PNG, JPG, WebP · 10MB까지" }));
+      if (window.SemogwiDropzone) {
+        window.SemogwiDropzone.bind(drop, (files) => {
+          const image = files.find(window.SemogwiDropzone.isImage);
+          dropNote.hidden = Boolean(image);
+          dropNote.textContent = image ? "" : "이미지 파일(PNG, JPG, WebP)만 올릴 수 있어요.";
+          if (image) opts.onUploadImage(i, image);
+        }, { enabled: () => !disabled });
+      }
       return el("div", { class: `news-char${i === 0 ? " is-main" : ""}`, dataset: { index: i } },
         el("div", { class: "news-char-head" },
-          thumb,
+          el("div", { class: "news-char-dropbox" }, drop, dropNote),
           el("div", { class: "news-char-title" }, el("b", { textContent: roleOf(i) }),
             el("small", { class: "hint", textContent: i === 0 ? "표지와 5장에 그림이 들어가요" : "5장에 이름이 들어가요" })),
           el("div", { class: "news-char-actions" },

@@ -549,11 +549,6 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .news-kind input:checked + span { background: var(--kind); border-color: var(--ink); }
 .news-kind input:checked + span::before { color: var(--ink); }
-.news-characters { display: grid; gap: 6px; }
-.news-character { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: #fff; border: 2px solid var(--line); border-radius: 14px; }
-.news-character img { flex: none; object-fit: contain; background: var(--cream); border-radius: 10px; }
-.news-character-text { display: grid; flex: 1; min-width: 0; }
-.news-character-text small { overflow: hidden; color: var(--ink-soft); text-overflow: ellipsis; white-space: nowrap; }
 .news-rows { display: grid; gap: 6px; }
 .news-row { display: grid; grid-template-columns: 18px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr); gap: 6px; align-items: end; }
 .news-row-no { padding-bottom: 10px; color: var(--ink-soft); font-size: .8rem; text-align: center; }
@@ -569,6 +564,10 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-char-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .news-char-thumb { flex: none; width: 64px; height: 64px; object-fit: contain; background: var(--cream); border-radius: 12px; }
 .news-char-thumb.is-empty { display: grid; place-items: center; color: var(--ink-soft); font-size: .72rem; border: 2px dashed var(--line); }
+.news-char-dropbox { display: grid; flex: 0 1 260px; gap: 4px; min-width: 0; }
+.news-char-drop { padding: 10px; } /* 캐릭터 소개 이미지 업로드(.dropzone)와 같은 모양, 크기만 작게 */
+.news-char-drop .dropzone-title { font-size: .88rem; line-height: 1.3; word-break: keep-all; }
+.news-drop-note { color: var(--butter-deep); font-weight: 700; font-size: .8rem; word-break: keep-all; }
 .news-char-title { display: grid; flex: 1 1 100px; min-width: 0; }
 .news-char-title .hint { margin: 0; }
 .news-char-actions { display: flex; flex-wrap: wrap; gap: 4px; }

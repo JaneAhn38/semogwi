@@ -3041,20 +3041,7 @@
       e.target.value = "";
       addFiles(files);
     });
-    const zone = $("dropzone");
-    for (const type of ["dragenter", "dragover"]) {
-      zone.addEventListener(type, (e) => {
-        e.preventDefault();
-        zone.classList.add("is-over");
-      });
-    }
-    for (const type of ["dragleave", "drop"]) {
-      zone.addEventListener(type, (e) => {
-        e.preventDefault();
-        zone.classList.remove("is-over");
-      });
-    }
-    zone.addEventListener("drop", (e) => addFiles([...e.dataTransfer.files]));
+    window.SemogwiDropzone.bind($("dropzone"), addFiles); // 끌어다 놓기 (귀여운 소식 캐릭터 그림과 같은 코드)
 
     $("outline-approve").addEventListener("click", () => action("outline/approve"));
     $("outline-regenerate").addEventListener("click", () => {
