@@ -185,12 +185,17 @@
       : restricted
         ? `${restricted.name}은 이용규약상 자동으로 읽지 않아요. 시작하면 자료를 직접 입력하는 화면으로 이동해요.`
         : "AI가 이 페이지를 먼저 읽고 자료로 써요. 접속이 막히면 직접 입력할 수 있어요.";
-    $("progress-note").textContent = ai ? "" : "자료 조사는 실제로 하지 않아요. 실제 AI 모드에서는 조사 결과와 출처가 표시돼요.";
+    const newsJob = job ? job.contentType === "news" : isNewsSelected();
+    $("progress-note").textContent = newsJob ? "귀여운 소식은 웹 조사를 하지 않고, 입력한 가상 설정 자료로만 만들어요."
+      : ai ? "" : "자료 조사는 실제로 하지 않아요. 실제 AI 모드에서는 조사 결과와 출처가 표시돼요.";
     $("outline-note").innerHTML = "";
-    const draftNote = job && job.userMaterial
+    const draftNote = newsJob ? "가상 설정 자료로 AI가 쓴 초안이에요. 설정과 맞는지 확인하고 "
+      : job && job.userMaterial
       ? "입력한 자료를 바탕으로 AI가 쓴 초안이에요. 내용이 맞는지 확인하고 "
       : "AI가 조사한 내용으로 쓴 초안이에요. 사실이 맞는지 확인하고 ";
-    $("outline-note").append(ai ? draftNote : "처음 내용은 AI가 쓴 글이 아니라 예시예요. ", el("b", { textContent: "수정" }), "으로 직접 쓴 문구는 그대로 카드에 들어가요.");
+    const demoNote = newsJob ? "데모는 AI 없이 설정 자료의 값을 그대로 옮겼어요. " : "처음 내용은 AI가 쓴 글이 아니라 예시예요. ";
+    $("outline-note").append(ai ? draftNote : demoNote, el("b", { textContent: "수정" }), "으로 직접 쓴 문구는 그대로 카드에 들어가요.");
+    if (newsJob && options && options.news) $("outline-note").append(el("br"), el("small", { textContent: `모든 카드 하단에 들어갈 고지 문구: ${options.news.disclaimer}` }));
     if (template) $("outline-note").append(" 왼쪽 미리보기는 고정 템플릿 그대로이고, 입력하는 즉시 바뀌어요. 비워 둔 칸은 카드에서 숨겨요.");
     $("preview-note").textContent = template
       ? "팀이 만든 고정 템플릿에 승인된 구성안의 문구와 지정한 이미지를 넣었어요. AI는 디자인을 만들지 않아요."
@@ -201,6 +206,7 @@
     $("download-note").innerHTML = "";
     if (ai) $("download-note").append("승인한 문구와 디자인 그대로 1080×1350 PNG로 저장해요. AI를 다시 호출하지 않아요.");
     else $("download-note").append("승인한 문구와 디자인 그대로 1080×1350 PNG로 저장해요. 다시 생성하지 않아요. 데모 단계라 ", el("b", { textContent: "DEMO SAMPLE" }), " 표시가 들어가고, 게시용이 아니에요.");
+    applyNewsMode();
   }
 
   function applyAiTask() {
@@ -1145,7 +1151,8 @@
 
   function renderOptions() {
     // 기본값은 AI가 판단. 실제 AI 모드는 조사 전에 짧게 판단하고, 데모는 키워드로 추정합니다
-    const types = [{ id: "auto", label: "AI가 판단" }, ...options.contentTypes];
+    // 예전 유형(팝업·굿즈·콜라보, legacy)은 '귀여운 소식'으로 합쳐 새로 만들기에서 숨깁니다 (예전 작업 이름 표시에만 씀)
+    const types = [{ id: "auto", label: "AI가 판단" }, ...options.contentTypes.filter((t) => !t.legacy)];
     types.forEach((type, i) => {
       const input = el("input", { type: "radio", name: "contentType", value: type.id, checked: i === 0 });
       $("type-options").append(el("label", { class: "chip" }, input, el("span", { textContent: type.label })));
@@ -1179,8 +1186,75 @@
 
   // 참고 자료의 출처 종류·주소는 서버가 받을 수 있을 때만 보냅니다 (예전 서버는 모르는 필드를 거절함)
   const notesSourceAvailable = () => Boolean(options && (options.features || []).includes("notesSource"));
-  const readInput = () => ({ topic: $("topic").value.trim(), contentType: $("job-form").elements.contentType.value, url: $("url").value.trim(), notes: $("notes").value.trim(),
-    ...(notesSourceAvailable() ? { notesKind: $("notes-kind").value, notesUrl: $("notes-url").value.trim() } : {}) });
+  const selectedType = () => ($("job-form").elements.contentType && $("job-form").elements.contentType.value) || "auto";
+  const isNewsSelected = () => selectedType() === "news";
+  // 귀여운 소식은 주제·참고 URL·참고 자료 대신 가상 설정 자료를 씁니다. 주제는 설정 자료의 소식 제목입니다
+  const readInput = () => (isNewsSelected()
+    ? { topic: newsForm ? newsForm.get().title.slice(0, (options && options.limits.topicMax) || 30) : "", contentType: "news", url: "", notes: "" }
+    : { topic: $("topic").value.trim(), contentType: selectedType(), url: $("url").value.trim(), notes: $("notes").value.trim(),
+      ...(notesSourceAvailable() ? { notesKind: $("notes-kind").value, notesUrl: $("notes-url").value.trim() } : {}) });
+
+  // ---------- 귀여운 소식: 가상 설정 자료 양식 (news-form.js) ----------
+  let newsForm = null;
+  let newsSaveTimer = 0;
+  let newsSaving = Promise.resolve();
+  const newsAvailable = () => Boolean(options && options.news && window.SemogwiNewsForm && (options.features || []).includes("news"));
+
+  async function setupNewsForm() {
+    if (!newsAvailable()) return;
+    const [characters, examples] = await Promise.all([
+      api("/api/news/characters").then((r) => r.characters).catch(() => []),
+      api("/api/news/examples").then((r) => r.examples).catch(() => []),
+    ]);
+    newsForm = window.SemogwiNewsForm.create($("news-form"), {
+      news: options.news, characters, examples,
+      onChange: () => scheduleNewsSave(),
+      onUseCharacter: (id) => useNewsCharacter(id),
+    });
+  }
+
+  function applyNewsMode() {
+    const news = isNewsSelected();
+    $("news-field").hidden = !news || !newsForm;
+    for (const id of ["topic-field", "url-field", "notes-field"]) $(id).hidden = news;
+    if (news) $("research-field").hidden = true; // 조사 자료 보관함은 웹 조사 유형에서만 씁니다
+    if (newsForm) newsForm.setDisabled(Boolean(job && job.state !== "draft"));
+  }
+
+  function scheduleNewsSave() {
+    clearTimeout(newsSaveTimer);
+    newsSaveTimer = setTimeout(() => { newsSaving = saveNewsSetting(); }, 300);
+  }
+
+  async function saveNewsSetting() {
+    if (!newsForm || (job && job.state !== "draft")) return;
+    try {
+      await ensureDraft();
+      job = await api(`/api/jobs/${job.id}/news/setting`, jsonInit("PUT", { setting: newsForm.get() }));
+      newsForm.setStatus({ warnings: job.newsWarnings || [], error: "" });
+    } catch (error) {
+      newsForm.setStatus({ error: error.message });
+      throw error;
+    }
+  }
+
+  async function flushNewsSetting() {
+    clearTimeout(newsSaveTimer);
+    await newsSaving.catch(() => {});
+    await saveNewsSetting();
+  }
+
+  async function useNewsCharacter(id) {
+    show("form-error", "");
+    try {
+      await flushNewsSetting();
+      await setJob(await api(`/api/jobs/${job.id}/news/character`, jsonInit("POST", { id })));
+      newsForm.set(job.newsSetting);
+      newsForm.setStatus({ warnings: job.newsWarnings || [], error: "" });
+    } catch (error) {
+      show("form-error", error.message);
+    }
+  }
 
   function fillForm() {
     $("topic").value = job.topic;
@@ -1194,6 +1268,12 @@
     }
     const radio = [...$("job-form").elements.contentType].find((r) => r.value === job.contentType);
     if (radio) radio.checked = true;
+    if (newsForm) {
+      if (job.newsSetting) newsForm.set(job.newsSetting);
+      else newsForm.reset();
+      newsForm.setStatus({ warnings: job.newsWarnings || [], error: "" });
+    }
+    applyNewsMode();
     updateTopicCount();
   }
 
@@ -1260,6 +1340,10 @@
     show("form-note", "");
     const input = readInput();
     $("topic").removeAttribute("aria-invalid");
+    if (input.contentType === "news") {
+      await submitNews(input);
+      return;
+    }
     if (!input.topic || input.topic.length > options.limits.topicMax) {
       $("topic").setAttribute("aria-invalid", "true");
       show("form-error", input.topic ? `주제는 ${options.limits.topicMax}자 이내로 입력해 주세요.` : "주제를 입력해 주세요.");
@@ -1284,6 +1368,28 @@
     } finally {
       $("start").disabled = false;
       $("save-input").disabled = false;
+    }
+  }
+
+  async function submitNews(input) {
+    if (job && job.state !== "draft") {
+      show("form-note", "시작한 뒤에는 설정 자료를 바꿀 수 없어요. 새 카드뉴스로 만들어 주세요.");
+      return;
+    }
+    const lacking = newsForm ? newsForm.missing() : ["설정 자료"];
+    if (lacking.length) {
+      show("form-error", `설정 자료의 꼭 필요한 칸을 채워 주세요: ${lacking.join(", ")}`);
+      return;
+    }
+    $("start").disabled = true;
+    try {
+      await flushAssetDrafts();
+      await flushNewsSetting();
+      await setJob(await api(`/api/jobs/${job.id}/start`, jsonInit("POST", { ...input, mode: selectedMode(), researchMode: "new" })));
+    } catch (error) {
+      show("form-error", error.message);
+    } finally {
+      $("start").disabled = false;
     }
   }
 
@@ -2691,6 +2797,7 @@
     $("material-form").reset();
     $("detail-files").value = "";
     delete $("material-form").dataset.job;
+    if (newsForm) newsForm.reset();
     renderView();
     $("topic").focus();
   }
@@ -2712,7 +2819,7 @@
 
   async function loadLibrary() {
     const input = readInput();
-    const visible = selectedMode() === "ai" && (!job || job.state === "draft") && Boolean(input.topic);
+    const visible = selectedMode() === "ai" && (!job || job.state === "draft") && Boolean(input.topic) && input.contentType !== "news";
     $("research-field").hidden = !visible;
     if (!visible) return;
     const key = `${input.contentType}|${input.topic}`;
@@ -2958,6 +3065,7 @@
     for (const radio of $("job-form").elements.researchMode) radio.addEventListener("change", renderLibrary);
     $("topic").addEventListener("input", scheduleLibrary);
     $("type-options").addEventListener("change", scheduleLibrary);
+    $("type-options").addEventListener("change", applyNewsMode);
     $("url").addEventListener("input", applyMode);
     $("new-job").addEventListener("click", resetToForm);
     $("edit-input").addEventListener("click", () => goToStep(1));
@@ -2983,6 +3091,7 @@
       return;
     }
     renderOptions();
+    await setupNewsForm();
     const aiRadio = [...$("job-form").elements.mode].find((r) => r.value === "ai");
     const demoRadio = [...$("job-form").elements.mode].find((r) => r.value === "demo");
     aiRadio.disabled = !options.ai.available;
