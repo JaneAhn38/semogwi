@@ -424,7 +424,7 @@ def _put_news_setting(job: dict, setting: dict) -> None:
         if c["assetId"] not in visible:
             c["assetId"] = ""
     job["newsSetting"] = setting
-    job["newsWarnings"] = news.brand_warnings(setting)
+    job["newsWarnings"] = news.setting_warnings(setting)
     if setting["title"]:
         job["topic"] = setting["title"]
 
@@ -525,10 +525,10 @@ def _news_slot_images(job: dict) -> None:
 
 def _start_news(job: dict, mode: str, research_mode: str) -> dict:
     if research_mode == "saved":
-        raise JobConflict("귀여운 소식은 조사 자료를 쓰지 않아요. 설정 자료로 시작해 주세요")
+        raise JobConflict("귀여운 소식은 조사 자료를 쓰지 않아요. 입력한 정보로 시작해 주세요")
     lacking = news.missing(job.get("newsSetting"))
     if lacking:
-        raise JobConflict(f"설정 자료의 꼭 필요한 칸을 채워 주세요: {', '.join(lacking)}")
+        raise JobConflict(f"꼭 필요한 칸을 채워 주세요: {', '.join(lacking)}")
     if mode == "ai":
         state = claude_cli.status()
         if not state["available"]:
@@ -537,7 +537,7 @@ def _start_news(job: dict, mode: str, research_mode: str) -> dict:
         for step in job["steps"]:
             step["mode"] = "real"
     job["topic"] = job["newsSetting"]["title"]
-    job["newsWarnings"] = news.brand_warnings(job["newsSetting"])
+    job["newsWarnings"] = news.setting_warnings(job["newsSetting"])
     _apply_type(job, news.TYPE_ID, "user")
     if templates.is_template_job(job):
         job["templateSet"] = news.template_set(job["newsSetting"])  # 3장은 대표 종류(팝업·굿즈·콜라보)의 템플릿
@@ -1344,14 +1344,15 @@ def _issues(job: dict) -> dict:
 
 
 def _news_issues(job: dict, cards: list[dict], issues: dict) -> dict:
-    """귀여운 소식: 웹 출처 검사 대신, 설정 자료에 없는 숫자·날짜를 막고 실제 브랜드 금지어를 경고합니다."""
-    material = news.setting_text(job.get("newsSetting") or news.empty_setting())
+    """귀여운 소식: 웹 출처 검사 대신, 입력한 정보에 없는 숫자·날짜를 막습니다. 가상 정보일 때만 실제 브랜드 금지어를 경고합니다."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    material = news.setting_text(setting)
     for card in cards:
         text = templates.card_text(card) if templates.is_template_job(job) else f"{card['title']} {card['body']}"
         numbers = unsupported_numbers(text, material)
         if numbers:
-            issues[card["frame"]]["warnings" if card["edited"] else "errors"].append(f"설정 자료에 없는 숫자예요: {', '.join(numbers)}")
-        words = sorted({w["word"] for w in news.brand_warnings(text)})
+            issues[card["frame"]]["warnings" if card["edited"] else "errors"].append(f"입력한 정보에 없는 숫자예요: {', '.join(numbers)}")
+        words = sorted({w["word"] for w in news.brand_warnings(text)}) if news.is_fictional(setting) else []
         if words:
             issues[card["frame"]]["warnings"].append(f"실제 브랜드·캐릭터 이름처럼 보여요: {', '.join(words)}. 가상 이름으로 바꿔 주세요")
     return issues
@@ -2620,6 +2621,8 @@ def _template_values(job: dict, frame: str, values: dict) -> dict:
     except ValueError as e:
         raise JobConflict(str(e)) from None
     source = str(values.get("source") or "").strip() if templates.has_source(tpl) else ""
+    if job["contentType"] == news.TYPE_ID and "info" in fields:
+        fields["info"] = news.info_of(job.get("newsSetting"))  # 숨은 칸: 편집 화면이 아니라 설정 자료(정보 종류)를 따름
     return {"role": str(values.get("role") or "").strip(), "fields": fields, "source": source}
 
 

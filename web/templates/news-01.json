@@ -47,6 +47,23 @@
       "maxItems": 3,
       "itemMax": 6,
       "hint": "팝업, 굿즈, 콜라보 중에서"
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
     }
   ],
   "images": [
@@ -149,7 +166,8 @@
       "radius": 29,
       "fill": "soft",
       "stroke": "accent",
-      "lineWidth": 2
+      "lineWidth": 2,
+      "if": "info=fictional"
     },
     {
       "type": "text",
@@ -166,7 +184,8 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
-      "minSize": 18
+      "minSize": 18,
+      "if": "info=fictional"
     },
     {
       "type": "footer",

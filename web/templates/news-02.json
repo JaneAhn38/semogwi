@@ -77,6 +77,23 @@
       "label": "걸리는 시간",
       "type": "text",
       "max": 12
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
     }
   ],
   "images": [],
@@ -223,7 +240,30 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "가상 약도",
-      "if": "place"
+      "if": [
+        "place",
+        "info=fictional"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 820,
+        "w": 300,
+        "h": 40
+      },
+      "font": "display",
+      "size": 26,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "찾아가는 길",
+      "if": [
+        "place",
+        "info=real"
+      ]
     },
     {
       "type": "map",
@@ -255,7 +295,8 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
-      "minSize": 18
+      "minSize": 18,
+      "if": "info=fictional"
     },
     {
       "type": "footer",

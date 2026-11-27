@@ -389,7 +389,8 @@ def _news_index(index: int) -> int:
 
 @app.post("/api/jobs/{job_id}/news/characters/{index}/image")
 async def upload_news_character_image(job_id: str, index: int, image: UploadFile = File(...)):
-    """'캐릭터 그림 올리기'. 사용자가 직접 만들었거나 쓸 권한이 있는 가상 캐릭터 그림이라는 전제로 '허가됨'으로 기록합니다."""
+    """'캐릭터 그림 올리기'. 가상 정보면 사용자가 직접 만든 가상 캐릭터 그림이라는 전제로 '허가됨'으로 기록합니다.
+    실제 정보면 실제 캐릭터 그림이라 사용 허가가 필요하므로 '확인 필요' + 공식 출처로 기록합니다 (이미지 목록에서 확인)."""
     _news_index(index)
     job = jobs.load(job_id)
     if job is None:
@@ -399,7 +400,12 @@ async def upload_news_character_image(job_id: str, index: int, image: UploadFile
     name, data, ext, mime = await _read_image(image)
     if job["state"] != "draft":
         raise HTTPException(409, "시작한 뒤에는 캐릭터 그림을 바꿀 수 없어요")
-    asset = jobs.new_asset(job_id, name, data, ext, mime, jobs.PERMITTED, "직접 만든 가상 캐릭터 (사용자 제공)")
+    setting = job.get("newsSetting") or {}
+    if news.is_fictional(setting):
+        asset = jobs.new_asset(job_id, name, data, ext, mime, jobs.PERMITTED, "직접 만든 가상 캐릭터 (사용자 제공)")
+    else:
+        official = " ".join(filter(None, [setting.get("officialName"), setting.get("officialUrl")]))
+        asset = jobs.new_asset(job_id, name, data, ext, mime, "확인 필요", official or "공식 출처 확인 필요")
     return _call(jobs.set_news_character_image, job_id, index, asset)
 
 

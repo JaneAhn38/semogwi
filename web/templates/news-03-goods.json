@@ -51,6 +51,23 @@
       "label": "판매처",
       "type": "text",
       "max": 30
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
     }
   ],
   "images": [
@@ -449,7 +466,8 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
-      "minSize": 18
+      "minSize": 18,
+      "if": "info=fictional"
     },
     {
       "type": "footer",

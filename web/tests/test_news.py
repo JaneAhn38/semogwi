@@ -136,7 +136,9 @@ def test_clean_setting_rejects_bad_values(raw, message):
 def test_missing_depends_on_main_kind():
     assert news.missing(EXAMPLE) == []
     lacking = news.missing(news.clean_setting({"kinds": ["goods"]}))
-    assert lacking == ["소식 제목", "주인공 이름", "기간", "상품 1개 이상 (굿즈)"]
+    assert lacking == ["정보 종류 (실제 정보 / 가상 정보)", "소식 제목", "주인공 이름", "기간", "상품 1개 이상 (굿즈)"]
+    lacking = news.missing(news.clean_setting({"kinds": ["goods"], "infoType": "real"}))
+    assert lacking[0] == "소식 제목" and "공식 출처 표시 이름 (실제 정보)" in lacking
 
 
 def test_brand_warnings_use_word_boundaries_for_latin():

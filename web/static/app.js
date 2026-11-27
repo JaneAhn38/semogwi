@@ -186,14 +186,14 @@
         ? `${restricted.name}은 이용규약상 자동으로 읽지 않아요. 시작하면 자료를 직접 입력하는 화면으로 이동해요.`
         : "AI가 이 페이지를 먼저 읽고 자료로 써요. 접속이 막히면 직접 입력할 수 있어요.";
     const newsJob = job ? job.contentType === "news" : isNewsSelected();
-    $("progress-note").textContent = newsJob ? "귀여운 소식은 웹 조사를 하지 않고, 입력한 가상 설정 자료로만 만들어요."
+    $("progress-note").textContent = newsJob ? "귀여운 소식은 웹 조사를 하지 않고, 입력한 정보로만 만들어요."
       : ai ? "" : "자료 조사는 실제로 하지 않아요. 실제 AI 모드에서는 조사 결과와 출처가 표시돼요.";
     $("outline-note").innerHTML = "";
-    const draftNote = newsJob ? "가상 설정 자료로 AI가 쓴 초안이에요. 설정과 맞는지 확인하고 "
+    const draftNote = newsJob ? "입력한 정보로 AI가 짧은 문구만 쓴 초안이에요. 입력한 내용과 맞는지 확인하고 "
       : job && job.userMaterial
       ? "입력한 자료를 바탕으로 AI가 쓴 초안이에요. 내용이 맞는지 확인하고 "
       : "AI가 조사한 내용으로 쓴 초안이에요. 사실이 맞는지 확인하고 ";
-    const demoNote = newsJob ? "데모는 AI 없이 설정 자료의 값을 그대로 옮겼어요. " : "처음 내용은 AI가 쓴 글이 아니라 예시예요. ";
+    const demoNote = newsJob ? "데모는 AI 없이 입력한 정보를 그대로 옮겼어요. " : "처음 내용은 AI가 쓴 글이 아니라 예시예요. ";
     $("outline-note").append(ai ? draftNote : demoNote, el("b", { textContent: "수정" }), "으로 직접 쓴 문구는 그대로 카드에 들어가요.");
     if (newsJob && options && options.news) $("outline-note").append(el("br"), el("small", { textContent: `모든 카드 하단에 들어갈 고지 문구: ${options.news.disclaimer}` }));
     if (template) $("outline-note").append(" 왼쪽 미리보기는 고정 템플릿 그대로이고, 입력하는 즉시 바뀌어요. 비워 둔 칸은 카드에서 숨겨요.");
@@ -1396,12 +1396,12 @@
 
   async function submitNews(input) {
     if (job && job.state !== "draft") {
-      show("form-note", "시작한 뒤에는 설정 자료를 바꿀 수 없어요. 새 카드뉴스로 만들어 주세요.");
+      show("form-note", "시작한 뒤에는 입력한 정보를 바꿀 수 없어요. 새 카드뉴스로 만들어 주세요.");
       return;
     }
-    const lacking = newsForm ? newsForm.missing() : ["설정 자료"];
+    const lacking = newsForm ? newsForm.missing() : ["소식 정보"];
     if (lacking.length) {
-      show("form-error", `설정 자료의 꼭 필요한 칸을 채워 주세요: ${lacking.join(", ")}`);
+      show("form-error", `꼭 필요한 칸을 채워 주세요: ${lacking.join(", ")}`);
       return;
     }
     $("start").disabled = true;
@@ -1967,6 +1967,7 @@
     const list = el("dl", { class: "field-list" });
     const states = ((job.outline.fieldStates || {})[card.frame]) || {};
     for (const field of tpl.fields) {
+      if (field.hidden) continue; // 서버가 정하는 숨은 칸 (귀여운 소식의 정보 종류)
       const value = card.fields[field.key];
       const empty = field.type !== "flag" && field.type !== "choice" && (!value || (Array.isArray(value) && !value.length));
       const active = !field.if || SemogwiRenderer.conditionMet(tpl, card.fields, field.if);
@@ -2121,7 +2122,8 @@
     const fields = {};
     const itemOrder = {};
     for (const field of tpl.fields) {
-      if (field.type === "flag") fields[field.key] = Boolean(form.elements[`field-${field.key}`] && form.elements[`field-${field.key}`].checked);
+      if (field.hidden) fields[field.key] = card.fields[field.key] ?? field.default; // 편집하지 않는 칸은 그대로 (서버도 다시 정함)
+      else if (field.type === "flag") fields[field.key] = Boolean(form.elements[`field-${field.key}`] && form.elements[`field-${field.key}`].checked);
       else if (field.type === "choice") fields[field.key] = get(`field-${field.key}`) || field.default;
       else if (field.type === "text" || field.type === "multiline") fields[field.key] = get(`field-${field.key}`);
       else if (field.type === "list") fields[field.key] = [...Array(field.maxItems).keys()].map((i) => get(`field-${field.key}-${i}`).trim()).filter(Boolean);
@@ -2227,6 +2229,7 @@
     }
     form.append(editField("역할", el("input", { type: "text", value: card.role, name: "role" }), 10));
     for (const field of tpl.fields) {
+      if (field.hidden) continue;
       form.append(templateControl(field, card.fields[field.key], card.frame));
       const source = fieldSourceText(card, field);
       if (source) form.append(el("small", { class: "hint field-source", textContent: `${field.label} 출처: ${source} (저장된 내용 기준)` }));

@@ -1,9 +1,10 @@
 """귀여운 소식 (코드 id: news). 팝업·굿즈·콜라보를 하나로 합친 유형입니다 (2026-11-27 결정).
 
-- 실제 정보가 아니라 팀이 만든 **가상 캐릭터와 가상 설정 자료**로만 만듭니다 (저작권 문제를 피하기 위해).
-- 웹 조사를 하지 않습니다. AI는 설정 자료(newsSetting)에 적힌 내용만 씁니다. 자료에 없는 내용은 만들지 않습니다.
-- 실제 브랜드 이름·로고는 쓰지 않습니다. AI 규칙으로 막고, 금지어 목록(news_brands.txt)에 걸리면 화면에 경고합니다.
-- 모든 카드 하단에 고지 문구(DISCLAIMER)를 넣습니다. 표지·5장은 작은 띠 상자로 조금 더 눈에 띄게.
+- 사용자가 정보 종류(infoType)를 꼭 고릅니다: 실제 정보(real) / 가상 정보(fictional). 기본값 없음 (2026-11-27).
+  - 가상 정보: 모든 카드 하단 고지 문구(DISCLAIMER), 표지·5장은 작은 띠 상자. 실제 브랜드 금지어(news_brands.txt) 경고.
+  - 실제 정보: 고지 문구·브랜드 경고 없음. 공식 출처 표시 이름(officialName, 필수)을 카드 출처 칸에, 링크(officialUrl, 선택)는
+    설정 자료와 JSON에만 둡니다.
+- 두 경우 모두 웹 조사를 하지 않습니다. AI는 입력한 정보(newsSetting)에 적힌 내용만 씁니다.
 - 한 번에 소식 하나. 종류(팝업·굿즈·콜라보)는 여러 개 고를 수 있고, 3장은 대표 종류(mainKind) 하나로 그립니다.
 - 캐릭터는 주인공 1명(필수) + 친구 최대 4명. 이름·한 줄 소개·종족·성격·특징을 화면에서 직접 적고, 그림은
   '캐릭터 그림 올리기'로 올립니다 (작업 이미지로 저장되고 characters[i].assetId로 연결).
@@ -25,6 +26,7 @@ DISCLAIMER = "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 �
 SOURCE_LINE = "출처: 세모귀 가상 설정 자료"  # 카드 출처 칸 (30자 이내, '출처: '로 시작). 고지 문구는 따로 그립니다
 DEFAULT_CHANNEL = "@semogwi"
 ACCENT = "#D9CCF5"  # 귀여운 소식 포인트 색 (라벤더)
+INFO_TYPES = {"real": "실제 정보", "fictional": "가상 정보"}  # 사용자가 꼭 고릅니다 (기본값 없음, 2026-11-27)
 KINDS = {"popup": "팝업", "goods": "굿즈", "collab": "콜라보"}
 KIND_COLORS = {"popup": "#BFE6D5", "goods": "#FDE7A6", "collab": "#C9D8F5"}  # 기존 팝업·굿즈·콜라보 템플릿의 포인트 색
 EXIT_SIDES = {"left": "왼쪽", "right": "오른쪽"}
@@ -38,7 +40,8 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 IMAGE_EXTS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 # 글자 수 제한 (카드에 들어갈 길이보다 조금 넉넉하게. 카드 칸의 제한은 템플릿이 검사합니다)
-TEXT_MAX = {"title": 30, "period": 30, "hours": 30, "closed": 30, "entry": 40, "seller": 30, "channel": 30, "memo": 1000}
+TEXT_MAX = {"title": 30, "period": 30, "hours": 30, "closed": 30, "entry": 40, "seller": 30, "channel": 30, "memo": 1000,
+            "officialName": 26, "officialUrl": 500}  # 공식 출처 표시 이름: 카드 출처 칸('출처: ' + 이름)이 30자 안에 들어가게
 CHARACTER_MAX = {"id": 40, "name": 12, "intro": 40, "species": 12, "personality": 40, "features": 80}
 CHARACTER_LABELS = {"id": "id", "name": "이름", "intro": "한 줄 소개", "species": "종족", "personality": "성격", "features": "특징"}
 CHARACTER_FIELDS = ("name", "intro", "species", "personality", "features")  # 사람이 적는 칸 (저장·내보내기 대상)
@@ -86,7 +89,8 @@ def _list(value, label: str) -> list:
 
 
 LABELS = {"title": "소식 제목", "period": "기간", "hours": "운영 시간", "closed": "휴무", "entry": "입장 방식", "seller": "판매처",
-          "channel": "채널 안내", "memo": "메모", "perks": "한정 특전", "howTo": "예약·구매 방법", "notices": "주의사항"}
+          "channel": "채널 안내", "memo": "메모", "perks": "한정 특전", "howTo": "예약·구매 방법", "notices": "주의사항",
+          "officialName": "공식 출처 표시 이름", "officialUrl": "공식 출처 링크"}
 
 
 def clean_setting(raw) -> dict:
@@ -94,6 +98,12 @@ def clean_setting(raw) -> dict:
     알 수 없는 키는 버립니다 (JSON을 손으로 고쳐도 엉뚱한 값이 카드에 들어가지 않게)."""
     raw = _obj(raw, "설정 자료")
     out: dict = {k: _text(raw.get(k), limit, LABELS[k]) for k, limit in TEXT_MAX.items()}
+    info = raw.get("infoType") or ""
+    if info not in ("", *INFO_TYPES):
+        raise SettingError("정보 종류는 실제 정보 또는 가상 정보로 골라 주세요")
+    out["infoType"] = info
+    if out["officialUrl"] and not re.match(r"^https?://\S+$", out["officialUrl"]):
+        raise SettingError("공식 출처 링크는 http:// 또는 https://로 시작하는 주소로 적어 주세요")
     kinds = []
     for kind in _list(raw.get("kinds"), "종류"):
         if kind not in KINDS:
@@ -171,11 +181,38 @@ def channel_of(setting: dict) -> str:
     return (setting or {}).get("channel") or DEFAULT_CHANNEL
 
 
+def is_fictional(setting: dict | None) -> bool:
+    """가상 정보인지. 실제 정보를 고른 경우만 False (정보 종류가 생기기 전의 예전 작업은 가상 정보로 만든 것)."""
+    return (setting or {}).get("infoType") != "real"
+
+
+def info_of(setting: dict | None) -> str:
+    """카드 템플릿의 숨은 칸 info 값 (고지 문구·약도 이름을 고름)."""
+    return "fictional" if is_fictional(setting) else "real"
+
+
+def source_line(setting: dict | None) -> str:
+    """카드 하단 출처 칸. 가상 정보는 설정 자료, 실제 정보는 공식 출처 표시 이름 (링크는 카드에 넣지 않음)."""
+    if is_fictional(setting):
+        return SOURCE_LINE
+    name = (setting or {}).get("officialName") or ""
+    return f"출처: {name}" if name else ""
+
+
+def setting_warnings(setting: dict) -> list[dict]:
+    """실제 브랜드 금지어 경고. 가상 정보일 때만 합니다 (실제 정보에는 실제 브랜드가 들어가는 게 맞음)."""
+    return brand_warnings(setting) if is_fictional(setting) else []
+
+
 def missing(setting: dict | None) -> list[str]:
     """제작을 시작하려면 꼭 있어야 하는 칸. 나머지는 비어 있으면 카드에서 뺍니다 (지어내지 않음)."""
     s = setting or empty_setting()
     need = [("소식 제목", s["title"]), ("종류", s["kinds"]), ("주인공 이름", main_character(s)["name"]), ("기간", s["period"])]
     lacking = [label for label, value in need if not value]
+    if not s.get("infoType"):
+        lacking.insert(0, "정보 종류 (실제 정보 / 가상 정보)")
+    elif s["infoType"] == "real" and not s.get("officialName"):
+        lacking.append("공식 출처 표시 이름 (실제 정보)")
     main = s.get("mainKind")
     if main == "popup" and not s["place"]["name"]:
         lacking.append("장소 이름 (팝업)")
@@ -195,6 +232,9 @@ def setting_lines(setting: dict) -> list[str]:
         if value:
             lines.append(f"{label}: {value}")
 
+    add("정보 종류", INFO_TYPES.get(s.get("infoType") or "", ""))
+    if s.get("infoType") == "real":
+        add("공식 출처", " ".join(filter(None, [s.get("officialName"), f"({s['officialUrl']})" if s.get("officialUrl") else ""])))
     add("소식 제목", s["title"])
     add("종류", ", ".join(KINDS[k] for k in s["kinds"]))
     add("대표 종류", KINDS.get(s["mainKind"], ""))
@@ -217,7 +257,7 @@ def setting_lines(setting: dict) -> list[str]:
     for n, item in enumerate(s["goods"], 1):
         add(f"상품 {n}", " / ".join(filter(None, [item["name"], item["type"], item["price"]])))
     add("판매처", s["seller"])
-    add("콜라보 브랜드(가상)", s["collab"]["brand"])
+    add("콜라보 브랜드", s["collab"]["brand"])
     add("콜라보 혜택", s["collab"]["benefit"])
     add("콜라보 구성", ", ".join(s["collab"]["items"]))
     for key in ("perks", "howTo", "notices"):
@@ -522,8 +562,8 @@ def template_cards(setting: dict, ids: list[str], copy: dict | None = None) -> l
     for n, tid in enumerate(ids):
         frame = f"card-0{n + 1}"
         cards.append({"frame": frame, "template": tid, "role": TEMPLATE_ROLES[tid],
-                      "fields": template_fields(setting, tid, (copy or {}).get(frame)),
-                      "source": "" if n == 0 else SOURCE_LINE, "sourceIds": []})
+                      "fields": {**template_fields(setting, tid, (copy or {}).get(frame)), "info": info_of(setting)},
+                      "source": "" if n == 0 else source_line(setting), "sourceIds": []})
     return cards
 
 
@@ -572,6 +612,6 @@ def demo_cards(setting: dict) -> list[dict]:
     titles = [s["title"][:20]] + CARD_TITLES
     cards = []
     for n, (title, body) in enumerate(zip(titles, [cover_body] + bodies)):
-        cards.append({"frame": f"card-0{n + 1}", "role": roles[n], "title": title, "body": body or "설정 자료에 적힌 내용이 없어요",
-                      "source": "" if n == 0 else SOURCE_LINE, "sourceIds": []})
+        cards.append({"frame": f"card-0{n + 1}", "role": roles[n], "title": title, "body": body or "입력한 정보에 적힌 내용이 없어요",
+                      "source": "" if n == 0 else source_line(s), "sourceIds": []})
     return cards

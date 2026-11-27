@@ -78,12 +78,17 @@ def fields(job, frame):
 
 
 # ---------- 템플릿 파일 ----------
+REAL = {**POPUP, "infoType": "real", "officialName": "세모귀 공식 인스타그램", "officialUrl": "https://example.com/semogwi"}
+
+
 def test_news_templates_load_with_lavender_and_disclaimer():
     assert templates.enabled("news") and all(t in templates.TEMPLATES for t in NEWS_IDS)
     for tid in NEWS_IDS:
         tpl = templates.TEMPLATES[tid]
         assert tpl["palette"]["accent"] == news.ACCENT and tpl["fonts"] == {"display": "Jua", "body": "Gowun Dodum"}
-        assert any(el.get("text") == news.DISCLAIMER for el in tpl["elements"]), tid  # 모든 카드 하단에 고지 문구
+        disc = [el for el in tpl["elements"] if el.get("text") == news.DISCLAIMER]
+        assert disc and all(el["if"] == "info=fictional" for el in disc), tid  # 가상 정보일 때만 모든 카드 하단에 고지 문구
+        assert next(f for f in tpl["fields"] if f["key"] == "info")["hidden"] is True
         assert tpl["elements"][0] == {"type": "header", "tag": "귀여운 소식", "tagFill": "accent"}  # 로고·머리말 자리는 다른 유형과 같음
         assert any(el["type"] == "footer" for el in tpl["elements"])  # 하단 쪽수 자리
     for tid in ("news-01", "news-05"):  # 표지와 5장은 작은 띠 상자
@@ -150,6 +155,67 @@ def test_main_character_image_goes_to_cover_and_last_card(client):
 def test_card_without_image_still_works(client):
     job = run(client, COLLAB)
     assert job["slotImages"]["card-01"]["character_image"] is None  # 그림을 안 올려도 만들 수 있음 (빈 자리는 흰 면)
+
+
+# ---------- 정보 종류: 실제 정보 / 가상 정보 ----------
+def test_info_type_must_be_chosen(client):
+    job_id = client.post("/api/jobs/draft").json()["id"]
+    setting = {k: v for k, v in POPUP.items() if k != "infoType"}
+    assert api(client, job_id, "PUT", "/news/setting", json={"setting": setting}).status_code == 200
+    r = api(client, job_id, "POST", "/start", json={"topic": "", "contentType": "news", "url": "", "mode": "demo"})
+    assert r.status_code == 409 and "정보 종류" in r.text
+    r = api(client, job_id, "PUT", "/news/setting", json={"setting": {**setting, "infoType": "maybe"}})
+    assert r.status_code == 409
+
+
+def test_real_info_needs_official_name(client):
+    job_id = client.post("/api/jobs/draft").json()["id"]
+    assert api(client, job_id, "PUT", "/news/setting", json={"setting": {**REAL, "officialName": ""}}).status_code == 200
+    r = api(client, job_id, "POST", "/start", json={"topic": "", "contentType": "news", "url": "", "mode": "demo"})
+    assert r.status_code == 409 and "공식 출처 표시 이름" in r.text
+    r = api(client, job_id, "PUT", "/news/setting", json={"setting": {**REAL, "officialUrl": "javascript:alert(1)"}})
+    assert r.status_code == 409
+
+
+def test_fictional_cards_have_disclaimer_and_brand_warning(client):
+    job = run(client, {**POPUP, "mainKind": "goods", "seller": "스타벅스 팝업 현장"})  # 판매처는 굿즈 3장에 나옴
+    assert all(c["fields"]["info"] == "fictional" for c in job["outline"]["cards"])
+    assert job["newsWarnings"]  # 가상 정보: 실제 브랜드 경고
+    assert any("실제 브랜드" in w for v in job["outline"]["issues"].values() for w in v["warnings"])
+
+
+def test_real_cards_show_official_source_without_disclaimer(client):
+    job = run(client, {**REAL, "mainKind": "goods", "seller": "스타벅스 팝업 현장"})
+    cards = job["outline"]["cards"]
+    assert all(c["fields"]["info"] == "real" for c in cards)
+    assert cards[0]["source"] == "" and all(c["source"] == "출처: 세모귀 공식 인스타그램" for c in cards[1:])
+    assert job["newsSetting"]["officialUrl"] == "https://example.com/semogwi"  # 링크는 설정에만 (카드에는 안 나옴)
+    assert not job["newsWarnings"]  # 실제 정보: 브랜드 경고 끔
+    assert not any("실제 브랜드" in w for v in job["outline"]["issues"].values() for w in v["warnings"])
+    # 숨은 칸은 편집으로 바꿀 수 없음 (설정 자료를 따름)
+    edited = {**fields(job, "card-02"), "info": "fictional"}
+    r = api(client, job["id"], "PUT", "/outline/cards/card-02", json={"fields": edited, "role": "한눈에 보기", "source": cards[1]["source"]})
+    assert r.status_code == 200 and fields(r.json(), "card-02")["info"] == "real"
+
+
+def test_character_image_rights_follow_info_type(client):
+    for setting, rights in ((POPUP, "허가됨"), (REAL, "확인 필요")):
+        job_id = client.post("/api/jobs/draft").json()["id"]
+        api(client, job_id, "PUT", "/news/setting", json={"setting": setting})
+        job = api(client, job_id, "POST", "/news/characters/0/image", files={"image": ("c.png", PNG, "image/png")}).json()
+        asset = job["assets"][-1]
+        assert asset["rights"] == rights
+        if setting is REAL:
+            assert "세모귀 공식 인스타그램" in asset["source"]
+
+
+def test_ai_rules_follow_info_type(client, fake):
+    run(client, POPUP, mode="ai")
+    run(client, REAL, mode="ai")
+    fictional, real = fake.calls[0]["system"], fake.calls[1]["system"]
+    assert "[정보 종류: 가상 정보]" in fictional and "[정보 종류: 실제 정보]" not in fictional
+    assert "[정보 종류: 실제 정보]" in real and "가상 브랜드" not in real and "웹 조사는 하지 않는다" in real
+    assert "공식 출처: 세모귀 공식 인스타그램 (https://example.com/semogwi)" in fake.calls[1]["prompt"]
 
 
 # ---------- 실제 AI: 짧은 문구만 ----------
