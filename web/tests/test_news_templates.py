@@ -157,6 +157,34 @@ def test_card_without_image_still_works(client):
     assert job["slotImages"]["card-01"]["character_image"] is None  # 그림을 안 올려도 만들 수 있음 (빈 자리는 흰 면)
 
 
+# ---------- 4장: 두 번째 종류를 작게 ----------
+def test_second_kind_strip_on_points_card(client):
+    job = run(client, POPUP)  # 팝업(대표) + 굿즈
+    points = fields(job, "card-04")
+    assert points["extra_label"] == "함께 나오는 굿즈"
+    assert points["extra_lines"] == ["세모 인형 키링 15,000원 · 프렌즈 머그컵 18,000원", "도형 스티커 팩 4,000원 · 별이 담요 쿠션 32,000원"]
+    assert not job["outline"]["issues"]["card-04"]["errors"]  # 가격은 입력한 그대로라 숫자 검사 통과
+    goods = run(client, {**POPUP, "mainKind": "goods"})
+    assert fields(goods, "card-04")["extra_label"] == "함께 열리는 팝업"
+    assert fields(goods, "card-04")["extra_lines"] == ["2026.12.05 ~ 12.28 · 솜사탕몰 3층 구름홀"]
+    collab = news.clean_setting({**COLLAB, "kinds": ["collab", "popup"]})
+    assert news.extra_kind(collab)[0] == "함께 열리는 팝업"
+    assert news.extra_kind(news.clean_setting({**COLLAB, "kinds": ["popup", "collab"], "mainKind": "popup"}))[1][0].startswith("포근카페 · ")
+
+
+def test_second_kind_strip_skipped_when_one_kind_or_too_many_items():
+    assert news.extra_kind(COLLAB) == ("", [])  # 종류 하나
+    full = news.clean_setting({**POPUP, "notices": ["가", "나", "다", "라", "마"]})
+    assert news.extra_kind(full) == ("", [])  # 줄인 배치에 주의사항 5개는 안 들어감 → 원래 배치
+    many = news._pack([f"상품{'가' * 15}" for _ in range(6)])
+    assert len(many) == 2 and many[-1].endswith(" 등") and all(len(line) <= news.EXTRA_LINE_MAX for line in many)
+
+
+def test_short_intro_goes_on_cover_as_is(client):
+    job = run(client, POPUP)
+    assert fields(job, "card-01")["hook"] == "귀여운 것을 보면 가장 먼저 달려가는 안내자"
+
+
 # ---------- 정보 종류: 실제 정보 / 가상 정보 ----------
 def test_info_type_must_be_chosen(client):
     job_id = client.post("/api/jobs/draft").json()["id"]

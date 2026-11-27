@@ -561,6 +561,8 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-status p { margin: 4px 0; font-size: .86rem; }
 .news-missing { color: var(--ink-soft); }
 .news-warning { padding: 6px 10px; color: var(--butter-deep); background: var(--butter); border-radius: 10px; }
+.news-counter { display: block; margin-top: 4px; }
+.news-counter.is-over { color: var(--butter-deep); font-weight: 700; }
 .news-char-list { display: grid; gap: 10px; margin-top: 4px; }
 .news-char { padding: 10px; background: #fff; border: 2px solid var(--line); border-radius: 16px; }
 .news-char.is-main { border-color: #b9a6ea; }

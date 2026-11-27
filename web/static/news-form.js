@@ -131,6 +131,23 @@
     const btn = (label, onclick, extra = {}) => el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: label, onclick, ...extra });
     const roleOf = (i) => (i === 0 ? "주인공" : `친구 ${i}`);
 
+    function introCounter(node, nameNode) {
+      const max = cfg.hookMax || 28;
+      const note = el("small", { class: "hint news-counter" });
+      const update = () => {
+        const left = max - node.value.trim().length;
+        const name = (nameNode && nameNode.value.trim()) || "주인공";
+        note.classList.toggle("is-over", left < 0);
+        note.textContent = left >= 0
+          ? `표지 제목 위에 그대로 들어가요 · ${left}자 남음 (${max}자까지)`
+          : `${-left}자 넘었어요. ${max}자를 넘으면 표지에는 기본 문구 '${name}의 새 소식'이 들어가요`;
+      };
+      node.addEventListener("input", update);
+      if (nameNode) nameNode.addEventListener("input", update);
+      update();
+      return note;
+    }
+
     function characterCard(c, i) {
       const fields = {};
       const grid = el("div", { class: "news-grid" }, ...CHAR_FIELDS.map(([key, label]) => {
@@ -139,8 +156,10 @@
         node.addEventListener("change", changed);
         fields[key] = node;
         const wide = ["intro", "features"].includes(key);
+        // 주인공 한 줄 소개는 표지 제목 위 한 줄에 그대로 들어갑니다 (hookMax자 이내일 때만)
+        const counter = key === "intro" && i === 0 ? introCounter(node, fields.name) : null;
         return el("div", { class: `news-input${wide ? " is-wide" : ""}` },
-          el("label", { htmlFor: id }, label, key === "name" && i === 0 ? el("span", { class: "req", textContent: "필수" }) : null), node);
+          el("label", { htmlFor: id }, label, key === "name" && i === 0 ? el("span", { class: "req", textContent: "필수" }) : null), node, counter);
       }));
       charInputs[i] = fields;
       const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });

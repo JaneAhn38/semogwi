@@ -526,6 +526,46 @@ def copy_defaults(setting: dict) -> dict:
             "wrap": f"{_with_wa(main['name'])} 함께하는 {setting['title']}"[:30] if main["name"] else setting["title"][:30]}
 
 
+EXTRA_LABELS = {"popup": "함께 열리는 팝업", "goods": "함께 나오는 굿즈", "collab": "함께하는 콜라보"}
+EXTRA_LINE_MAX = 44
+# 4장에 두 번째 종류 띠를 넣으면 아래 상자가 줄어듭니다. 줄인 배치에 다 들어갈 때만 넣습니다 (항목을 잘라 내지 않음)
+EXTRA_FITS = {"perks": 3, "howTo": 3, "notices": 4}
+
+
+def _pack(parts: list[str], limit: int = EXTRA_LINE_MAX, rows: int = 2) -> list[str]:
+    """짧은 조각을 ' · '로 이어 최대 rows줄로 담습니다. 남는 조각이 있으면 마지막 줄 끝에 ' 등'을 붙입니다
+    (조각을 자르지 않음. '외 N개'처럼 입력에 없는 숫자를 만들지 않음 — 숫자 검사에 걸림)."""
+    lines: list[str] = []
+    for part in filter(None, parts):
+        if lines and len(f"{lines[-1]} · {part}") <= limit:
+            lines[-1] = f"{lines[-1]} · {part}"
+        elif len(lines) < rows and len(part) <= limit:
+            lines.append(part)
+        else:
+            while lines and len(lines[-1]) + 2 > limit and " · " in lines[-1]:
+                lines[-1] = lines[-1].rsplit(" · ", 1)[0]
+            if lines and len(lines[-1]) + 2 <= limit:
+                lines[-1] += " 등"
+            break
+    return lines
+
+
+def extra_kind(setting: dict) -> tuple[str, list[str]]:
+    """대표 종류가 아닌 두 번째 종류를 4장에 작게: (이름, 내용 1~2줄). 없거나 줄인 배치에 안 들어가면 ("", [])."""
+    s = setting
+    second = next((k for k in s["kinds"] if k != s["mainKind"]), "")
+    if not second or any(len(s[key]) > n for key, n in EXTRA_FITS.items()):
+        return "", []
+    if second == "goods":
+        lines = _pack([" ".join(filter(None, [g["name"], g["price"]])) for g in s["goods"]])
+    elif second == "popup":  # 보통 한 줄 (길면 두 줄)
+        lines = _pack([s["period"], s["place"]["name"]])
+    else:  # 콜라보: 브랜드 · 혜택 (혜택이 한 줄보다 길면 브랜드만)
+        c = s["collab"]
+        lines = _pack([c["brand"], c["benefit"] if len(c["benefit"]) <= EXTRA_LINE_MAX else ""])
+    return (EXTRA_LABELS[second], lines) if lines else ("", [])
+
+
 def template_fields(setting: dict, template_id: str, copy: dict | None = None) -> dict:
     s = setting
     main = main_character(s)
@@ -545,7 +585,9 @@ def template_fields(setting: dict, template_id: str, copy: dict | None = None) -
         c = s["collab"]
         return {"brand": c["brand"], "character_name": main["name"], "benefit": c["benefit"], "items": list(c["items"])}
     if template_id == "news-04":
-        return {"perks": list(s["perks"]), "how_to": list(s["howTo"]), "notices": list(s["notices"])}
+        label, lines = extra_kind(s)
+        return {"perks": list(s["perks"]), "how_to": list(s["howTo"]), "notices": list(s["notices"]),
+                "extra_label": label, "extra_lines": lines}
     if template_id == "news-05":
         crew = " · ".join(c["name"] for c in friends(s))
         return {**common, "friends_line": crew[:60], "channel": channel_of(s), "wrap": text["wrap"]}

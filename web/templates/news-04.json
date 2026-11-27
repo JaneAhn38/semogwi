@@ -3,7 +3,7 @@
   "contentType": "news",
   "kind": "body",
   "label": "놓치면 안 될 포인트",
-  "purpose": "한정 특전, 예약·구매 방법, 주의사항 체크리스트",
+  "purpose": "한정 특전, 예약·구매 방법, 주의사항 체크리스트 (+ 두 번째 종류를 작게)",
   "fonts": {
     "display": "Jua",
     "body": "Gowun Dodum"
@@ -39,6 +39,21 @@
       "type": "list",
       "maxItems": 5,
       "itemMax": 40
+    },
+    {
+      "key": "extra_label",
+      "label": "함께 있는 종류",
+      "type": "text",
+      "max": 16,
+      "hint": "두 번째 종류 이름. 입력한 정보에서 자동으로 들어가요"
+    },
+    {
+      "key": "extra_lines",
+      "label": "함께 있는 종류 내용",
+      "type": "list",
+      "maxItems": 2,
+      "itemMax": 44,
+      "hint": "굿즈: 상품 이름·가격 / 팝업: 기간·장소 / 콜라보: 브랜드·혜택"
     },
     {
       "key": "info",
@@ -91,7 +106,10 @@
       },
       "radius": 34,
       "fill": "accent",
-      "if": "perks"
+      "if": [
+        "!extra_lines",
+        "perks"
+      ]
     },
     {
       "type": "text",
@@ -108,7 +126,10 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "한정 특전",
-      "if": "perks"
+      "if": [
+        "!extra_lines",
+        "perks"
+      ]
     },
     {
       "type": "bullets",
@@ -123,7 +144,8 @@
       "font": "body",
       "size": 30,
       "minSize": 22,
-      "color": "ink"
+      "color": "ink",
+      "if": "!extra_lines"
     },
     {
       "type": "rect",
@@ -137,7 +159,10 @@
       "fill": "white",
       "stroke": "ink",
       "lineWidth": 3,
-      "if": "how_to"
+      "if": [
+        "!extra_lines",
+        "how_to"
+      ]
     },
     {
       "type": "text",
@@ -154,7 +179,10 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "예약·구매 방법",
-      "if": "how_to"
+      "if": [
+        "!extra_lines",
+        "how_to"
+      ]
     },
     {
       "type": "bullets",
@@ -169,7 +197,8 @@
       "font": "body",
       "size": 30,
       "minSize": 22,
-      "color": "ink"
+      "color": "ink",
+      "if": "!extra_lines"
     },
     {
       "type": "rect",
@@ -181,7 +210,10 @@
       },
       "radius": 34,
       "fill": "ink",
-      "if": "notices"
+      "if": [
+        "!extra_lines",
+        "notices"
+      ]
     },
     {
       "type": "text",
@@ -198,7 +230,10 @@
       "valign": "middle",
       "maxLines": 1,
       "text": "주의사항 체크리스트",
-      "if": "notices"
+      "if": [
+        "!extra_lines",
+        "notices"
+      ]
     },
     {
       "type": "check",
@@ -208,7 +243,10 @@
       "fill": "accent",
       "stroke": "ink",
       "lineWidth": 2,
-      "if": "notices.0"
+      "if": [
+        "!extra_lines",
+        "notices.0"
+      ]
     },
     {
       "type": "text",
@@ -225,7 +263,8 @@
       "valign": "middle",
       "maxLines": 1,
       "field": "notices.0",
-      "minSize": 20
+      "minSize": 20,
+      "if": "!extra_lines"
     },
     {
       "type": "check",
@@ -235,7 +274,10 @@
       "fill": "accent",
       "stroke": "ink",
       "lineWidth": 2,
-      "if": "notices.1"
+      "if": [
+        "!extra_lines",
+        "notices.1"
+      ]
     },
     {
       "type": "text",
@@ -252,7 +294,8 @@
       "valign": "middle",
       "maxLines": 1,
       "field": "notices.1",
-      "minSize": 20
+      "minSize": 20,
+      "if": "!extra_lines"
     },
     {
       "type": "check",
@@ -262,7 +305,10 @@
       "fill": "accent",
       "stroke": "ink",
       "lineWidth": 2,
-      "if": "notices.2"
+      "if": [
+        "!extra_lines",
+        "notices.2"
+      ]
     },
     {
       "type": "text",
@@ -279,7 +325,8 @@
       "valign": "middle",
       "maxLines": 1,
       "field": "notices.2",
-      "minSize": 20
+      "minSize": 20,
+      "if": "!extra_lines"
     },
     {
       "type": "check",
@@ -289,7 +336,10 @@
       "fill": "accent",
       "stroke": "ink",
       "lineWidth": 2,
-      "if": "notices.3"
+      "if": [
+        "!extra_lines",
+        "notices.3"
+      ]
     },
     {
       "type": "text",
@@ -306,7 +356,8 @@
       "valign": "middle",
       "maxLines": 1,
       "field": "notices.3",
-      "minSize": 20
+      "minSize": 20,
+      "if": "!extra_lines"
     },
     {
       "type": "check",
@@ -316,7 +367,10 @@
       "fill": "accent",
       "stroke": "ink",
       "lineWidth": 2,
-      "if": "notices.4"
+      "if": [
+        "!extra_lines",
+        "notices.4"
+      ]
     },
     {
       "type": "text",
@@ -333,7 +387,337 @@
       "valign": "middle",
       "maxLines": 1,
       "field": "notices.4",
-      "minSize": 20
+      "minSize": 20,
+      "if": "!extra_lines"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 128
+      },
+      "radius": 28,
+      "fill": "soft",
+      "stroke": "accent",
+      "lineWidth": 3,
+      "if": "extra_lines"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 300,
+        "w": 600,
+        "h": 36
+      },
+      "font": "display",
+      "size": 26,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "extra_label",
+      "minSize": 20,
+      "if": "extra_lines"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 338,
+        "w": 872,
+        "h": 36
+      },
+      "font": "body",
+      "size": 27,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "extra_lines.0",
+      "minSize": 18
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 104,
+        "y": 374,
+        "w": 872,
+        "h": 36
+      },
+      "font": "body",
+      "size": 27,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "extra_lines.1",
+      "minSize": 18
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 434,
+        "w": 936,
+        "h": 204
+      },
+      "radius": 34,
+      "fill": "accent",
+      "if": [
+        "extra_lines",
+        "perks"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 446,
+        "w": 400,
+        "h": 48
+      },
+      "font": "display",
+      "size": 34,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "한정 특전",
+      "if": [
+        "extra_lines",
+        "perks"
+      ]
+    },
+    {
+      "type": "bullets",
+      "field": "perks",
+      "x": 116,
+      "y": 522,
+      "pitch": 44,
+      "textX": 150,
+      "width": 820,
+      "maxItems": 3,
+      "bullet": "★",
+      "font": "body",
+      "size": 30,
+      "minSize": 22,
+      "color": "ink",
+      "if": "extra_lines"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 658,
+        "w": 936,
+        "h": 204
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "if": [
+        "extra_lines",
+        "how_to"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 670,
+        "w": 400,
+        "h": 48
+      },
+      "font": "display",
+      "size": 34,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "예약·구매 방법",
+      "if": [
+        "extra_lines",
+        "how_to"
+      ]
+    },
+    {
+      "type": "bullets",
+      "field": "how_to",
+      "x": 116,
+      "y": 746,
+      "pitch": 44,
+      "textX": 150,
+      "width": 820,
+      "maxItems": 3,
+      "bullet": "→",
+      "font": "body",
+      "size": 30,
+      "minSize": 22,
+      "color": "ink",
+      "if": "extra_lines"
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 882,
+        "w": 936,
+        "h": 276
+      },
+      "radius": 34,
+      "fill": "ink",
+      "if": [
+        "extra_lines",
+        "notices"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 896,
+        "w": 500,
+        "h": 46
+      },
+      "font": "display",
+      "size": 32,
+      "color": "accent",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "주의사항 체크리스트",
+      "if": [
+        "extra_lines",
+        "notices"
+      ]
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 970,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": [
+        "extra_lines",
+        "notices.0"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 948,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.0",
+      "minSize": 20,
+      "if": "extra_lines"
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1012,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": [
+        "extra_lines",
+        "notices.1"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 990,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.1",
+      "minSize": 20,
+      "if": "extra_lines"
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1054,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": [
+        "extra_lines",
+        "notices.2"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 1032,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.2",
+      "minSize": 20,
+      "if": "extra_lines"
+    },
+    {
+      "type": "check",
+      "cx": 130,
+      "cy": 1096,
+      "r": 15,
+      "fill": "accent",
+      "stroke": "ink",
+      "lineWidth": 2,
+      "if": [
+        "extra_lines",
+        "notices.3"
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 162,
+        "y": 1074,
+        "w": 820,
+        "h": 44
+      },
+      "font": "body",
+      "size": 27,
+      "color": "paper",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "notices.3",
+      "minSize": 20,
+      "if": "extra_lines"
     },
     {
       "type": "text",
