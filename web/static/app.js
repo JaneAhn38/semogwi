@@ -1153,9 +1153,11 @@
     // 기본값은 AI가 판단. 실제 AI 모드는 조사 전에 짧게 판단하고, 데모는 키워드로 추정합니다
     // 예전 유형(팝업·굿즈·콜라보, legacy)은 '귀여운 소식'으로 합쳐 새로 만들기에서 숨깁니다 (예전 작업 이름 표시에만 씀)
     const types = [{ id: "auto", label: "AI가 판단" }, ...options.contentTypes.filter((t) => !t.legacy)];
+    // 'AI가 판단'은 제목 줄의 작은 버튼(#type-auto), 나머지는 아래 한 줄(#type-chips). 같은 라디오 그룹이라 동작은 같습니다
     types.forEach((type, i) => {
       const input = el("input", { type: "radio", name: "contentType", value: type.id, checked: i === 0 });
-      $("type-options").append(el("label", { class: "chip" }, input, el("span", { textContent: type.label })));
+      const auto = type.id === "auto";
+      $(auto ? "type-auto" : "type-chips").append(el("label", { class: auto ? "chip chip-auto" : "chip" }, input, el("span", { textContent: type.label })));
     });
   }
 

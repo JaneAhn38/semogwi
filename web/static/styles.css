@@ -137,6 +137,14 @@ input[aria-invalid="true"] { border-color: var(--pink-deep); }
 .chip input:checked + span { font-weight: 700; background: var(--pink-soft); border-color: var(--pink-deep); }
 .chip input:checked + span::before { content: "✓ "; color: var(--pink-deep); }
 
+/* 콘텐츠 유형: 제목 줄 오른쪽(필수 옆)에 작은 'AI가 판단', 아래에 유형 두 개를 같은 너비로 */
+.type-field { min-width: 0; } /* fieldset 기본값(min-content) 때문에 좁은 화면에서 넘치지 않게 */
+.type-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.type-auto { display: inline-flex; margin-left: 4px; }
+.chip-auto span { display: inline-block; padding: 3px 12px; font-family: var(--font-body); font-size: .82rem; white-space: nowrap; border-radius: 999px; }
+.type-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.type-chips .chip span { overflow-wrap: anywhere; word-break: keep-all; }
+
 .style-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .style-card { position: relative; display: block; cursor: pointer; }
 .style-card > span { display: block; padding: 8px; border: 2px solid var(--line); border-radius: 16px; transition: transform .12s ease; }

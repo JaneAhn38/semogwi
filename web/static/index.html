@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Black+Han+Sans&family=Gaegu:wght@700&family=Sunflower:wght@500&family=Gowun+Batang&family=Noto+Sans+KR:wght@400;700&display=swap">
   <!-- 카드 글꼴(Jua, Gowun Dodum)은 로컬 파일이라 인터넷 없이도 그려집니다. 나머지는 예전 AI 디자인 작업용 -->
   <link rel="stylesheet" href="/fonts/fonts.css?v=11">
-  <link rel="stylesheet" href="/styles.css?v=20">
+  <link rel="stylesheet" href="/styles.css?v=21">
 </head>
 <body>
   <header class="site-header">
@@ -46,9 +46,11 @@
           <small id="topic-count" class="hint">0 / 30자</small>
         </div>
 
-        <fieldset class="field">
-          <legend>콘텐츠 유형 <span class="req">필수</span></legend>
-          <div id="type-options" class="chip-group"></div>
+        <!-- 콘텐츠 유형: 'AI가 판단'은 제목 줄의 작은 버튼, 나머지 유형은 아래 한 줄에 같은 너비로.
+             라디오는 모두 같은 그룹(contentType)이고, 바뀜 알림은 이 fieldset(#type-options)에서 받습니다 -->
+        <fieldset class="field type-field" id="type-options">
+          <legend class="type-legend"><span>콘텐츠 유형</span> <span class="req">필수</span><span id="type-auto" class="type-auto"></span></legend>
+          <div id="type-chips" class="chip-group type-chips"></div>
         </fieldset>
 
         <!-- 귀여운 소식: 소식 정보 양식 (news-form.js가 그림, 실제 정보 / 가상 정보 선택). 주제·참고 URL·참고 자료 대신 씁니다 -->
@@ -362,6 +364,6 @@
   <script src="/zip.js?v=11"></script>
   <script src="/dropzone.js?v=1"></script>
   <script src="/news-form.js?v=7"></script>
-  <script src="/app.js?v=24"></script>
+  <script src="/app.js?v=25"></script>
 </body>
 </html>
