@@ -68,6 +68,42 @@
           "label": "실제 정보"
         }
       ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "자세히 보기",
+      "placeholder": "자세히 보기"
+    },
+    {
+      "key": "label_kind",
+      "label": "종류 표시",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "굿즈",
+      "placeholder": "굿즈"
+    },
+    {
+      "key": "label_seller",
+      "label": "'판매처' 이름표",
+      "type": "text",
+      "max": 8,
+      "userOnly": true,
+      "preset": "판매처",
+      "placeholder": "판매처"
     }
   ],
   "images": [
@@ -96,7 +132,8 @@
     {
       "type": "header",
       "tag": "귀여운 소식",
-      "tagFill": "accent"
+      "tagFill": "accent",
+      "tagField": "label_tag"
     },
     {
       "type": "text",
@@ -112,11 +149,13 @@
       "align": "left",
       "valign": "middle",
       "maxLines": 1,
-      "text": "자세히 보기"
+      "field": "label_heading",
+      "fallback": "자세히 보기"
     },
     {
       "type": "pill",
-      "text": "굿즈",
+      "field": "label_kind",
+      "fallback": "굿즈",
       "x": 1007,
       "y": 196,
       "h": 54,
@@ -127,7 +166,9 @@
       "lineWidth": 3,
       "font": "display",
       "size": 28,
-      "color": "ink"
+      "color": "ink",
+      "maxWidth": 230,
+      "minSize": 20
     },
     {
       "type": "rect",
@@ -449,7 +490,9 @@
       "maxLines": 1,
       "field": "seller",
       "minSize": 22,
-      "prefix": "판매처 · "
+      "prefix": "판매처 · ",
+      "prefixField": "label_seller",
+      "prefixJoin": " · "
     },
     {
       "type": "text",

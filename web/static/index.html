@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Black+Han+Sans&family=Gaegu:wght@700&family=Sunflower:wght@500&family=Gowun+Batang&family=Noto+Sans+KR:wght@400;700&display=swap">
   <!-- 카드 글꼴(Jua, Gowun Dodum)은 로컬 파일이라 인터넷 없이도 그려집니다. 나머지는 예전 AI 디자인 작업용 -->
   <link rel="stylesheet" href="/fonts/fonts.css?v=11">
-  <link rel="stylesheet" href="/styles.css?v=21">
+  <link rel="stylesheet" href="/styles.css?v=23">
 </head>
 <body>
   <header class="site-header">
@@ -54,8 +54,7 @@
         </fieldset>
 
         <!-- 귀여운 소식: 소식 정보 양식 (news-form.js가 그림, 실제 정보 / 가상 정보 선택). 주제·참고 URL·참고 자료 대신 씁니다 -->
-        <fieldset id="news-field" class="field news-field" hidden>
-          <legend>가상 설정 자료 <span class="req">필수</span></legend>
+        <fieldset id="news-field" class="field news-field" aria-label="귀여운 소식 정보" hidden>
           <div id="news-form"></div>
         </fieldset>
 
@@ -360,10 +359,10 @@
   </footer>
 
   <!-- ?v=: 이미 옛 파일을 캐시한 브라우저도 새 파일을 받게 합니다. 파일을 바꾸면 함께 올립니다 -->
-  <script src="/renderer.js?v=19"></script>
+  <script src="/renderer.js?v=26"></script>
   <script src="/zip.js?v=11"></script>
   <script src="/dropzone.js?v=1"></script>
-  <script src="/news-form.js?v=7"></script>
-  <script src="/app.js?v=25"></script>
+  <script src="/news-form.js?v=13"></script>
+  <script src="/app.js?v=27"></script>
 </body>
 </html>

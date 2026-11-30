@@ -18,17 +18,20 @@
     return node;
   }
 
-  const LIST_LABELS = { perks: "한정 특전", howTo: "예약·구매 방법", notices: "주의사항" };
-  const FIELD_LABELS = { title: "소식 제목", kinds: "종류", "characters.0.name": "주인공 이름", period: "기간" };
-  // 캐릭터 칸 (서버 news.CHARACTER_FIELDS와 같음). id는 고른 팀·내 캐릭터, assetId는 연결된 그림
-  const CHAR_FIELDS = [["name", "이름"], ["species", "종족"], ["intro", "한 줄 소개"], ["personality", "성격"], ["features", "특징"]];
-  const CHAR_PLACEHOLDER = { species: "예: 토끼", intro: "예: 귀여운 것을 보면 가장 먼저 달려가는 친구", personality: "예: 호기심 많고 다정함", features: "예: △ 마크 · 분홍색 · 키 약 25cm" };
+  const LIST_LABELS = { notices: "방문 시 유의사항" };
+  // 4장 두 칸짜리 목록 (서버 news.PERK_MAX·HOWTO_MAX). 예전 한 줄 글은 legacy 칸으로 옮깁니다 (내용을 잃지 않게)
+  const PAIRS = { perks: { keys: ["condition", "name"], legacy: "name" }, howTo: { keys: ["title", "detail"], legacy: "detail" } };
+  const FIELD_LABELS = { title: "소식 제목", kinds: "종류", "characters.0.name": "캐릭터 또는 브랜드명", period: "기간" };
+  // 표지 정보 칸 (2026-11-30부터 이름·한 줄 소개만). 예전에 적은 종족·성격·특징·친구 칸은 화면에 없지만 저장 자료에 그대로 둡니다 (read()가 보존)
+  const CHAR_FIELDS = [["name", "캐릭터 또는 브랜드명"], ["intro", "한 줄 소개"]];
+  const CHAR_PLACEHOLDER = { name: "예: 세모귀 프렌즈", intro: "예: 겨울을 여는 귀여운 팝업" };
   const blankChar = () => ({ id: "", name: "", intro: "", species: "", personality: "", features: "", assetId: "" });
 
   function blank() {
     return {
       infoType: "", officialName: "", officialUrl: "",
-      title: "", kinds: [], mainKind: "", period: "", hours: "", closed: "", entry: "", seller: "", channel: "", memo: "",
+      title: "", kinds: [], mainKind: "", period: "", hours: "", closed: "", entry: "", fee: "", what: "", event: "", seller: "", channel: "", memo: "",
+      howToMode: "steps", howToNote: "",
       characters: [blankChar()],
       place: { name: "", address: "", station: "", exit: "", exitSide: "", walk: "" },
       goods: [], collab: { brand: "", benefit: "", items: [] }, perks: [], howTo: [], notices: [],
@@ -40,7 +43,8 @@
     const base = blank();
     const src = raw && typeof raw === "object" ? raw : {};
     const text = (v) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
-    for (const key of ["title", "mainKind", "period", "hours", "closed", "entry", "seller", "channel", "memo", "officialName", "officialUrl"]) base[key] = text(src[key]);
+    for (const key of ["title", "mainKind", "period", "hours", "closed", "entry", "fee", "what", "event", "seller", "channel", "memo", "officialName", "officialUrl", "howToNote"]) base[key] = text(src[key]);
+    base.howToMode = src.howToMode === "choice" ? "choice" : "steps";
     base.infoType = ["real", "fictional"].includes(src.infoType) ? src.infoType : "";
     base.kinds = Array.isArray(src.kinds) ? src.kinds.filter((k) => typeof k === "string") : [];
     const place = src.place && typeof src.place === "object" ? src.place : {};
@@ -56,6 +60,10 @@
     const collab = src.collab && typeof src.collab === "object" ? src.collab : {};
     base.collab = { brand: text(collab.brand), benefit: text(collab.benefit), items: (Array.isArray(collab.items) ? collab.items : []).map(text).slice(0, 4) };
     for (const key of Object.keys(LIST_LABELS)) base[key] = (Array.isArray(src[key]) ? src[key] : []).map(text);
+    for (const [key, def] of Object.entries(PAIRS)) {
+      base[key] = (Array.isArray(src[key]) ? src[key] : []).slice(0, 4).map((v) => (typeof v === "string" ? { [def.legacy]: v } : v && typeof v === "object" ? v : {}))
+        .map((v) => Object.fromEntries(def.keys.map((k) => [k, text(v[k])]))).filter((v) => def.keys.some((k) => v[k]));
+    }
     return base;
   }
 
@@ -65,11 +73,13 @@
     if (!s.infoType) lacking.push("정보 종류 (실제 정보 / 가상 정보)");
     if (!s.title.trim()) lacking.push("소식 제목");
     if (!s.kinds.length) lacking.push("종류");
-    if (!s.characters[0].name.trim()) lacking.push("주인공 이름");
+    if (!s.characters[0].name.trim()) lacking.push("캐릭터 또는 브랜드명");
     if (!s.period.trim()) lacking.push("기간");
     const main = s.mainKind || s.kinds[0];
     if (main === "popup" && !s.place.name.trim()) lacking.push("장소 이름 (팝업)");
-    if (main === "goods" && !s.goods.some((g) => g.name.trim() || g.price.trim())) lacking.push("상품 1개 이상 (굿즈)");
+    // 3장이 굿즈 소개인 경우: 대표 굿즈, 또는 팝업 + 굿즈 (서버 news.detail_template과 같은 기준)
+    const goodsPage = main === "goods" || (main === "popup" && s.kinds.includes("goods"));
+    if (goodsPage && !s.goods.some((g) => g.name.trim() || g.price.trim())) lacking.push("상품 1개 이상 (굿즈)");
     if (main === "collab" && !s.collab.brand.trim()) lacking.push("콜라보 브랜드 (콜라보)");
     if (s.infoType === "real" && !s.officialName.trim()) lacking.push("공식 출처 표시 이름 (실제 정보)");
     return lacking;
@@ -123,20 +133,18 @@
       return node;
     }
 
-    // ---------- 가상 캐릭터: 직접 입력 (주인공 1 + 친구 최대 4) ----------
-    const maxChars = limits.maxCharacters || 5;
+    // ---------- 표지 정보: 표지 이미지 · 캐릭터 또는 브랜드명 · 한 줄 소개 (첫 번째 칸 하나만 보여 줌) ----------
     const charLimits = limits.character || {};
     const charInputs = []; // 칸마다 { field: input }
     const charBox = el("div", { class: "news-char-list is-wide" });
     const btn = (label, onclick, extra = {}) => el("button", { type: "button", class: "btn btn-ghost btn-small", textContent: label, onclick, ...extra });
-    const roleOf = (i) => (i === 0 ? "주인공" : `친구 ${i}`);
 
     function introCounter(node, nameNode) {
       const max = cfg.hookMax || 28;
       const note = el("small", { class: "hint news-counter" });
       const update = () => {
         const left = max - node.value.trim().length;
-        const name = (nameNode && nameNode.value.trim()) || "주인공";
+        const name = (nameNode && nameNode.value.trim()) || "캐릭터";
         note.classList.toggle("is-over", left < 0);
         note.textContent = left >= 0
           ? `표지 제목 위에 그대로 들어가요 · ${left}자 남음 (${max}자까지)`
@@ -152,14 +160,15 @@
       const fields = {};
       const grid = el("div", { class: "news-grid" }, ...CHAR_FIELDS.map(([key, label]) => {
         const id = `news-char-${i}-${key}`;
-        const node = el("input", { id, type: "text", maxLength: charLimits[key] || 40, placeholder: CHAR_PLACEHOLDER[key] || "", autocomplete: "off", value: c[key] || "" });
+        // 한 줄 소개는 표지 제목 위 한 줄 글자 수(hookMax, 28자)까지
+        const max = key === "intro" ? cfg.hookMax || 28 : charLimits[key] || 40;
+        const node = el("input", { id, type: "text", maxLength: max, placeholder: CHAR_PLACEHOLDER[key] || "", autocomplete: "off", value: c[key] || "" });
         node.addEventListener("change", changed);
         fields[key] = node;
-        const wide = ["intro", "features"].includes(key);
-        // 주인공 한 줄 소개는 표지 제목 위 한 줄에 그대로 들어갑니다 (hookMax자 이내일 때만)
-        const counter = key === "intro" && i === 0 ? introCounter(node, fields.name) : null;
-        return el("div", { class: `news-input${wide ? " is-wide" : ""}` },
-          el("label", { htmlFor: id }, label, key === "name" && i === 0 ? el("span", { class: "req", textContent: "필수" }) : null), node, counter);
+        // 한 줄 소개는 표지 제목 위 한 줄에 그대로 들어갑니다 (hookMax자 이내일 때만)
+        const counter = key === "intro" ? introCounter(node, fields.name) : null;
+        return el("div", { class: "news-input is-wide" },
+          el("label", { htmlFor: id }, label, key === "name" ? el("span", { class: "req", textContent: "필수" }) : null), node, counter);
       }));
       charInputs[i] = fields;
       const upload = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
@@ -169,15 +178,15 @@
         if (file && !disabled) opts.onUploadImage(i, file);
       });
       const url = c.assetId && opts.assetUrl ? opts.assetUrl(c.assetId) : "";
-      const thumb = url ? el("img", { class: "news-char-thumb", src: url, alt: `${c.name || roleOf(i)} 그림` })
-        : el("span", { class: "news-char-thumb is-empty", textContent: "그림 없음" });
+      const thumb = url ? el("img", { class: "news-char-thumb", src: url, alt: `${c.name || "표지"} 이미지` })
+        : el("span", { class: "news-char-thumb is-empty", textContent: "이미지 없음" });
       // 끌어다 놓기: 캐릭터 소개 이미지 업로드와 같은 모양(.dropzone)·같은 코드(dropzone.js). 눌러도 파일을 고를 수 있어요
       const dropNote = el("small", { class: "news-drop-note", role: "alert", hidden: true });
       const drop = el("div", { class: "dropzone news-char-drop", role: "button", tabIndex: 0,
-        "aria-label": `${roleOf(i)} 그림을 끌어다 놓거나 눌러서 고르기`, onclick: () => { if (!disabled) upload.click(); },
+        "aria-label": "표지 이미지를 끌어다 놓거나 눌러서 고르기", onclick: () => { if (!disabled) upload.click(); },
         onkeydown: (e) => { if ((e.key === "Enter" || e.key === " ") && !disabled) { e.preventDefault(); upload.click(); } } },
         thumb,
-        el("span", { class: "dropzone-title", textContent: url ? "새 그림을 끌어다 놓아 바꾸기" : "그림을 끌어다 놓거나 눌러서 고르세요" }),
+        el("span", { class: "dropzone-title", textContent: url ? "새 이미지를 끌어다 놓아 바꾸기" : "이미지를 끌어다 놓거나 눌러서 고르세요" }),
         el("small", { textContent: "PNG, JPG, WebP · 10MB까지" }));
       if (window.SemogwiDropzone) {
         window.SemogwiDropzone.bind(drop, (files) => {
@@ -190,37 +199,20 @@
       return el("div", { class: `news-char${i === 0 ? " is-main" : ""}`, dataset: { index: i } },
         el("div", { class: "news-char-head" },
           el("div", { class: "news-char-dropbox" }, drop, dropNote),
-          el("div", { class: "news-char-title" }, el("b", { textContent: roleOf(i) }),
-            el("small", { class: "hint", textContent: i === 0 ? "표지와 5장에 그림이 들어가요" : "5장에 이름이 들어가요" })),
+          el("div", { class: "news-char-title" },
+            el("small", { class: "hint", textContent: "표지에 들어갈 이미지를 첨부해 주세요" }),
+            el("small", { class: "hint", textContent: "캐릭터 사진, 단체 이미지 모두 좋아요" })),
           el("div", { class: "news-char-actions" },
-            btn(url ? "그림 바꾸기" : "캐릭터 그림 올리기", () => upload.click()),
-            i > 0 ? btn("빼기", () => removeFriend(i), { "aria-label": `${roleOf(i)} 빼기` }) : null,
+            btn(url ? "이미지 바꾸기" : "이미지 올리기", () => upload.click()),
             upload)),
         grid);
     }
 
     function renderCharacters() {
       charInputs.length = 0;
-      charBox.replaceChildren(...value.characters.map(characterCard),
-        value.characters.length < maxChars ? btn(`+ 친구 추가 (${value.characters.length - 1} / ${maxChars - 1}명)`, addFriend, { dataset: { addFriend: "" } }) : null);
+      // 표지 정보 카드 하나 (친구 추가·빼기 없음). 예전 자료의 친구 칸은 화면에 그리지 않고 저장 자료에만 남습니다
+      charBox.replaceChildren(characterCard(value.characters[0] || blankChar(), 0));
       applyDisabled(charBox);
-    }
-
-    function addFriend() {
-      value = read();
-      if (value.characters.length >= maxChars) return;
-      value.characters.push(blankChar());
-      renderCharacters();
-      changed();
-    }
-
-    function removeFriend(i) {
-      value = read();
-      const c = value.characters[i];
-      if ((c.name || c.assetId) && !confirm(`${c.name || roleOf(i)}을(를) 이 소식에서 뺄까요? (저장한 내 캐릭터는 지워지지 않아요)`)) return;
-      value.characters.splice(i, 1);
-      renderCharacters();
-      changed();
     }
 
     function applyDisabled(box) {
@@ -246,6 +238,7 @@
       value.mainKind = current;
       for (const [key, node] of Object.entries(sections)) {
         if (["goods", "collab"].includes(key)) node.hidden = !value.kinds.includes(key);
+
       }
     }
 
@@ -255,6 +248,20 @@
         input(`goods.${n}.name`, "상품 이름", { max: (limits.goods || {}).name }),
         input(`goods.${n}.type`, "종류·크기", { max: (limits.goods || {}).type }),
         input(`goods.${n}.price`, "가격", { max: (limits.goods || {}).price, placeholder: "예: 15,000원" }))));
+    // 4장 한정 특전·예약·구매 방법: 한 줄에 두 칸 (빈 줄은 저장할 때 뺍니다)
+    const pairRows = (key, count, [a, b]) => el("div", { class: "news-rows is-wide" },
+      ...Array.from({ length: count }, (_, n) => el("div", { class: "news-row is-pair" },
+        el("span", { class: "news-row-no", textContent: `${n + 1}` }),
+        input(`${key}.${n}.${a.key}`, a.label, { max: a.max, placeholder: n === 0 ? a.example : "" }),
+        input(`${key}.${n}.${b.key}`, b.label, { max: b.max, placeholder: n === 0 ? b.example : "" }))));
+    const perkLimits = limits.perk || {};
+    const howToLimits = limits.howTo || {};
+    const perkRows = pairRows("perks", limits.perkItems || 4, [
+      { key: "condition", label: "증정 조건", max: perkLimits.condition, example: "예: 3만 원 이상 구매" },
+      { key: "name", label: "특전 이름", max: perkLimits.name, example: "예: 크리스마스 스티커" }]);
+    const howToRows = pairRows("howTo", limits.howToItems || 4, [
+      { key: "title", label: "제목", max: howToLimits.title, example: "예: 사전 예약" },
+      { key: "detail", label: "세부 안내", max: howToLimits.detail, example: "예: 네이버 예약" }]);
     const collabItems = el("div", { class: "news-rows is-wide" },
       ...Array.from({ length: limits.collabItems || 4 }, (_, n) => input(`collab.items.${n}`, `구성 ${n + 1}`, { max: limits.collabItemMax })));
 
@@ -287,16 +294,18 @@
       if (label) fictionLabels.push([label, base]);
     };
 
+    const MAP_HINT = "2장 약도에 들어가요. 약도는 실제 지도가 아니라 역·출구·핀만 그린 그림이에요.";
+
     function syncInfo() {
       const info = value.infoType || "";
       for (const radio of infoBox.querySelectorAll("input")) radio.checked = radio.value === info;
       infoHint.textContent = INFO_HINTS[info];
       officialBox.hidden = info !== "real";
       for (const [label, base] of fictionLabels) label.firstChild.textContent = info === "fictional" ? `${base} (가상)` : base;
-      sections.place.querySelector("h3").textContent = info === "fictional" ? "장소와 가상 약도" : "장소와 약도";
-      sections.place.querySelector(".hint").textContent = info === "real"
-        ? "약도는 실제 지도가 아니라 역·출구·핀만 그린 그림이에요. 공식 안내와 같은 역·출구를 적어 주세요."
-        : "약도는 실제 지도가 아니라 역·출구·핀만 그린 그림이에요.";
+      sections.map.querySelector("h3").textContent = info === "fictional" ? "가상 약도 정보" : "약도 정보";
+      sections.map.querySelector(".hint").textContent = info === "real"
+        ? MAP_HINT + " 공식 안내와 같은 역·출구를 적어 주세요."
+        : MAP_HINT;
       sections.collab.querySelector(".hint").textContent = info === "fictional" ? "콜라보 브랜드도 지어낸 이름만 써요." : "브랜드 이름은 공식 표기 그대로 적어 주세요.";
     }
 
@@ -305,26 +314,39 @@
         el("h3", {}, "이 소식은 어떤 정보인가요?", el("span", { class: "req", textContent: "필수" })), infoBox, infoHint,
         el("p", { class: "hint", textContent: "어느 쪽이든 웹 조사는 하지 않고, 여기 입력한 정보로만 카드를 만들어요." })),
       officialBox,
-      section("character", "캐릭터", "주인공 1명(필수)과 친구를 4명까지 적을 수 있어요. 그림은 캐릭터마다 올려 주세요.", charBox),
+      section("character", "표지 정보", "", charBox),
       section("basic", "소식", "", input("title", "소식 제목 (표지 제목)", { max: text.title, required: true, wide: true }),
         el("div", { class: "news-input is-wide" }, el("span", { class: "news-label" }, "종류 (여러 개 가능)", el("span", { class: "req", textContent: "필수" })), kindBox),
-        el("div", { class: "news-input" }, el("label", { htmlFor: "news-mainKind", textContent: "대표 종류 (3장 자세히 보기)" }), mainSelect),
-        input("period", "기간", { max: text.period, required: true, placeholder: "예: 2026.12.05 ~ 12.28" }),
+        el("div", { class: "news-input" }, el("label", { htmlFor: "news-mainKind", textContent: "대표 종류 (3장 자세히 보기)" }), mainSelect)),
+      // 2장 '한눈에 보기'와 같은 순서: 운영 기간 → 장소 → 운영 시간 → 휴무 → 입장료 → 입장 방식 → 무엇을
+      section("visit", "팝업 방문 정보", "2장 '한눈에 보기'에 이 순서대로 들어가요. 장소에는 건물명·지점명·층수까지 함께 적어 주세요 (길면 2줄로 보여요). 비운 선택 항목은 카드에서 빠져요.",
+        input("period", "운영 기간", { max: text.period, required: true, wide: true, placeholder: "예: 2026.12.05 ~ 12.28" }),
+        // 장소 한 칸에 건물명·지점명·층수까지 (별도 주소 칸 없음. 예전에 저장한 주소는 read()가 그대로 보존)
+        input("place.name", "장소 (건물명·지점·층수)", { max: place.name, wide: true, placeholder: "예: 솜사탕몰 본관 3층 구름홀" }),
         input("hours", "운영 시간", { max: text.hours, placeholder: "예: 11:00 ~ 20:00" }),
-        input("closed", "휴무", { max: text.closed })),
-      section("place", "장소와 약도", "약도는 실제 지도가 아니라 역·출구·핀만 그린 그림이에요.",
-        input("place.name", "장소 이름", { max: place.name }), input("place.address", "주소", { max: place.address }),
+        input("closed", "휴무", { max: text.closed, placeholder: "예: 매주 월요일" }),
+        input("fee", "입장료 (선택)", { max: text.fee, placeholder: "예: 무료 / 5,000원" }),
+        input("entry", "입장 방식", { max: text.entry, placeholder: "예: 사전 예약 + 현장 대기" }),
+        input("what", "무엇을 (선택, 비우면 캐릭터·종류로 자동 작성)", { max: text.what, wide: true, placeholder: "예: 세모와 친구들의 팝업·굿즈" })),
+      section("map", "약도 정보", MAP_HINT,
         input("place.station", "가까운 역", { max: place.station }), input("place.exit", "출구", { max: place.exit, placeholder: "예: 2번 출구" }),
         select("place.exitSide", "역에서 출구 방향", [["", "고르지 않음"], ...(cfg.exitSides || []).map((s) => [s.id, s.label])]),
-        input("place.walk", "걸리는 시간", { max: place.walk, placeholder: "예: 도보 3분" }),
-        input("entry", "입장 방식", { max: text.entry, wide: true, placeholder: "예: 사전 예약 + 현장 대기" })),
+        input("place.walk", "걸리는 시간", { max: place.walk, placeholder: "예: 도보 3분" })),
+      // SPECIAL EVENT: 4장 한정 특전의 '특별 이벤트' 카드 (팝업만 고른 소식은 3장 팝업 상세의 핑크 상자). 비우면 숨깁니다
+      section("event", "SPECIAL EVENT (선택)", "4장 '놓치면 안 될 포인트'의 한정 특전에 '특별 이벤트' 카드로 들어가요. 대표 이벤트 하나만 짧게 적어 주세요 (특전과 같은 내용이면 한 번만 보여요). 비우면 카드를 숨겨요.",
+        input("event", "대표 이벤트", { max: text.event, wide: true, placeholder: "예: 첫 방문 고객 세모 스티커 증정" })),
       section("goods", "굿즈", "상품은 4개까지 (3장에 2×2로 들어가요). 상품 사진은 아래 이미지에서 올려 주세요.", goodsRows,
         input("seller", "판매처", { max: text.seller, wide: true })),
       section("collab", "콜라보", "콜라보 브랜드도 지어낸 이름만 써요.",
         input("collab.brand", "브랜드", { max: (limits.collab || {}).brand }),
         input("collab.benefit", "혜택", { max: (limits.collab || {}).benefit, wide: true }), collabItems),
-      section("points", "놓치면 안 될 포인트", "",
-        ...Object.entries(LIST_LABELS).map(([key, label]) => lines(key, label, (lists[key] || {}).count || 4, (lists[key] || {}).max || 40))),
+      // 4장: 한정 특전(카드) · 예약·구매 방법(가로 단계) · 방문 시 유의사항(체크 목록). 아이콘은 적은 글에 맞춰 자동으로 골라요
+      section("points", "놓치면 안 될 포인트", "4장에 들어가요. 아이콘은 적은 내용(예: 스티커·쇼핑백·엽서·포토존, 예약·방문·구매)에 맞춰 자동으로 골라요. 빈 칸은 카드에서 빠져요.",
+        el("span", { class: "news-label is-wide" }, "한정 특전 (4개까지, 증정 조건 · 특전 이름)"), perkRows,
+        el("span", { class: "news-label is-wide" }, "예약·구매 방법 (4단계까지, 제목 · 세부 안내)"), howToRows,
+        select("howToMode", "예약·구매 순서", (cfg.howToModes || [{ id: "steps", label: "차례대로 (화살표)" }, { id: "choice", label: "골라서 (또는)" }]).map((m) => [m.id, m.label])),
+        input("howToNote", "추가 안내 (선택, 구매 제한 등)", { max: text.howToNote, placeholder: "예: 일부 한정 상품 1인당 최대 2개" }),
+        ...Object.entries(LIST_LABELS).map(([key, label]) => lines(key, label, (lists[key] || {}).count || 5, (lists[key] || {}).max || 40))),
       section("wrap", "정리", "",
         input("channel", "채널 안내", { max: text.channel, placeholder: cfg.defaultChannel ? `비우면 ${cfg.defaultChannel}` : "" }),
         el("div", { class: "news-input is-wide" }, el("label", { htmlFor: "news-memo", textContent: "메모 (AI에게 줄 추가 설정, 선택)" }),
@@ -335,7 +357,7 @@
             return memo;
           })())),
       statusBox);
-    fictionLabel("place.address", "주소");
+    fictionLabel("place.name", "장소 (건물명·지점·층수)");
     fictionLabel("seller", "판매처");
     fictionLabel("collab.brand", "브랜드");
 
@@ -371,6 +393,10 @@
       out.mainKind = out.kinds.includes(mainSelect.value) ? mainSelect.value : out.kinds[0] || "";
       out.goods = (out.goods || []).filter((g) => g && (g.name || g.type || g.price)).map((g) => ({ name: g.name || "", type: g.type || "", price: g.price || "" }));
       out.collab.items = (out.collab.items || []).filter(Boolean);
+      for (const [key, def] of Object.entries(PAIRS)) {
+        out[key] = (out[key] || []).filter((v) => v && def.keys.some((k) => v[k])).map((v) => Object.fromEntries(def.keys.map((k) => [k, v[k] || ""])));
+      }
+      out.place.address = value.place.address || ""; // 화면에서 뺀 주소 칸: 예전에 저장한 값을 지우지 않고 그대로 보냅니다
       return out;
     }
 

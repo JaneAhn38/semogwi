@@ -64,6 +64,24 @@
           "label": "실제 정보"
         }
       ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_footer",
+      "label": "하단 안내",
+      "type": "text",
+      "max": 20,
+      "userOnly": true,
+      "preset": "넘겨서 알아보기 →",
+      "placeholder": "넘겨서 알아보기 →"
     }
   ],
   "images": [
@@ -77,7 +95,8 @@
     {
       "type": "header",
       "tag": "귀여운 소식",
-      "tagFill": "accent"
+      "tagFill": "accent",
+      "tagField": "label_tag"
     },
     {
       "type": "badges",
@@ -119,7 +138,13 @@
         "h": 440
       },
       "radius": 30,
-      "emptyFill": "white"
+      "emptyFill": "white",
+      "clipBox": {
+        "x": 40,
+        "y": 246,
+        "w": 1000,
+        "h": 628
+      }
     },
     {
       "type": "text",
@@ -189,7 +214,8 @@
     },
     {
       "type": "footer",
-      "left": "넘겨서 알아보기 →"
+      "left": "넘겨서 알아보기 →",
+      "leftField": "label_footer"
     }
   ]
 }

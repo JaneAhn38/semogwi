@@ -136,6 +136,10 @@ def _normalize(job: dict) -> dict:
             card.setdefault("edited", False)
             card.setdefault("regenCount", 0)
             card.setdefault("sourceIds", [])
+            if card.get("template") == "news-04":
+                card["fields"] = news.upgrade_points_card(card.get("fields"))  # 예전 4장: 한 줄 글 특전·예약 방법 → 칸 나눈 형식
+            elif card.get("template") == "news-05":
+                card["fields"] = news.upgrade_closing_card(card.get("fields"))  # 예전 5장: 예전 기본 제목 → 새 기본 제목
         _open_old_versions(job)
         job["outline"].setdefault("issues", _base_issues(job, job["outline"]["cards"]))
     preview = job.get("preview")
@@ -506,8 +510,7 @@ def save_news_character(job_id: str, index: int) -> tuple[dict, dict]:
 def _news_template_cards(job: dict, copy: dict | None = None) -> list[dict]:
     """귀여운 소식 템플릿 작업의 구성안 5장. 사실 칸은 설정 자료 그대로, copy는 AI가 쓴 짧은 문구 {frame: {필드: 문구}}."""
     setting = job.get("newsSetting") or news.empty_setting()
-    return [{**raw, "fields": templates.clean_fields(templates.TEMPLATES[raw["template"]], raw["fields"])}
-            for raw in news.template_cards(setting, job["templateSet"], copy)]
+    return templates.cards_with_presets(news.template_cards(setting, job["templateSet"], copy))
 
 
 def _news_slot_images(job: dict) -> None:
@@ -1550,7 +1553,9 @@ def _check_free_card(card: dict, items: dict, notes: dict, strict: bool = False)
 def _make_outline(job: dict) -> None:
     version = (job["outline"]["version"] + 1) if job.get("outline") else 1
     if templates.is_template_job(job) and job["contentType"] == news.TYPE_ID:
-        made = _news_template_cards(job)  # 귀여운 소식: 데모도 설정 자료의 값을 그대로 옮깁니다 (예시 문구 아님)
+        # 귀여운 소식: 데모도 설정 자료의 값을 그대로 옮깁니다 (예시 문구 아님). 사용자가 고친 제목·이름표는 그대로 둡니다
+        old = {c["frame"]: c for c in (job.get("outline") or {}).get("cards", [])}
+        made = [templates.keep_user_fields(old.get(c["frame"]), c) for c in _news_template_cards(job)]
     elif templates.is_template_job(job):
         old = {c["frame"]: c for c in (job.get("outline") or {}).get("cards", [])}
         made = [templates.keep_user_fields(old.get(frame), templates.demo_card(job, frame, version - 1)) for frame in FRAMES]
@@ -2191,9 +2196,9 @@ def regenerate_outline_card(job_id: str, frame: str) -> dict:
         return _start_outline_rewrite(job, [frame], new_version=False)
     count = card["regenCount"] + 1
     if news_template:
-        # 귀여운 소식: AI를 다시 부르지 않고 설정 자료의 값으로 되돌립니다 (짧은 문구는 지금 문구를 그대로 둠)
+        # 귀여운 소식: AI를 다시 부르지 않고 설정 자료의 값으로 되돌립니다 (짧은 문구와 사용자가 고친 제목·이름표는 그대로 둠)
         copy = {k: v for k, v in card["fields"].items() if k in news.COPY_KEYS}
-        new = next(c for c in _news_template_cards(job, {frame: copy}) if c["frame"] == frame)
+        new = templates.keep_user_fields(card, next(c for c in _news_template_cards(job, {frame: copy}) if c["frame"] == frame))
     elif templates.is_template_job(job):
         new = templates.keep_user_fields(card, templates.demo_card(job, frame, job["outline"]["version"] + count))
     else:
@@ -2616,8 +2621,13 @@ def _reject_template(job: dict) -> None:
 def _template_values(job: dict, frame: str, values: dict) -> dict:
     """사용자가 고친 값을 템플릿 필드 형식으로 정리합니다. 정의에 없는 항목은 받지 않습니다."""
     tpl = templates.template_for(job, frame)
+    raw = values.get("fields")
+    if isinstance(raw, dict):
+        # 템플릿에서 없앤 고정 문구 칸(label_…, 예: 귀여운 소식 2장의 '언제' 이름표)은 예전 화면이 보내도 조용히 버립니다 (카드는 기본 문구)
+        keys = {f["key"] for f in tpl["fields"]}
+        raw = {k: v for k, v in raw.items() if k in keys or not k.startswith("label_")}
     try:
-        fields = templates.clean_fields(tpl, values.get("fields"), strict=True)
+        fields = templates.clean_fields(tpl, raw, strict=True)
     except ValueError as e:
         raise JobConflict(str(e)) from None
     source = str(values.get("source") or "").strip() if templates.has_source(tpl) else ""

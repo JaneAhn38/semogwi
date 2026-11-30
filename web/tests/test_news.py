@@ -110,9 +110,10 @@ def test_clean_setting_drops_unknown_keys_and_fills_defaults():
 def test_characters_main_plus_friends_and_old_format():
     s = news.clean_setting({"characters": [{"name": "세모", "species": "토끼"}, {}, {"name": "네모", "species": "곰", "intro": "든든한 친구"}]})
     assert news.main_character(s)["name"] == "세모" and len(s["characters"]) == 3  # 빈 친구 칸도 남김 (그림부터 올릴 수 있게)
-    assert [c["name"] for c in news.friends(s)] == ["네모"]  # 카드·AI 자료에는 이름 있는 친구만
+    # 2026-11-30: 입력 화면은 표지 정보(이름·한 줄 소개·이미지)만. 예전 친구 칸은 저장 자료에 남지만 카드·AI 자료에는 쓰지 않음
+    assert news.friends(s) == [] and s["characters"][2]["name"] == "네모"
     lines = news.setting_lines(s)
-    assert "주인공: 세모 (토끼)" in lines and "친구 1: 네모 (곰)" in lines and "친구 1 한 줄 소개: 든든한 친구" in lines
+    assert "캐릭터·브랜드: 세모" in lines and not any("친구" in line or "토끼" in line for line in lines)
     old = news.clean_setting({"character": {"id": "semogwi-semo", "name": "세모", "intro": "안내자"}})
     assert old["characters"][0]["name"] == "세모" and old["characters"][0]["id"] == "semogwi-semo"
 
@@ -120,7 +121,7 @@ def test_characters_main_plus_friends_and_old_format():
 @pytest.mark.parametrize("raw, message", [
     ({"characters": [{"name": "a"}] * 6}, "친구 4명까지"),
     ({"characters": [{"name": "세모", "assetId": "../../x"}]}, "그림 연결"),
-    ({"characters": [{"name": "가" * 13}]}, "주인공 이름: 12자"),
+    ({"characters": [{"name": "가" * 13}]}, "표지 이름: 12자"),
     ({"kinds": ["concert"]}, "종류는"),
     ({"kinds": ["popup"], "mainKind": "goods"}, "대표 종류"),
     ({"place": {"exitSide": "up"}}, "출구 방향"),
@@ -136,7 +137,7 @@ def test_clean_setting_rejects_bad_values(raw, message):
 def test_missing_depends_on_main_kind():
     assert news.missing(EXAMPLE) == []
     lacking = news.missing(news.clean_setting({"kinds": ["goods"]}))
-    assert lacking == ["정보 종류 (실제 정보 / 가상 정보)", "소식 제목", "주인공 이름", "기간", "상품 1개 이상 (굿즈)"]
+    assert lacking == ["정보 종류 (실제 정보 / 가상 정보)", "소식 제목", "캐릭터 또는 브랜드명", "기간", "상품 1개 이상 (굿즈)"]
     lacking = news.missing(news.clean_setting({"kinds": ["goods"], "infoType": "real"}))
     assert lacking[0] == "소식 제목" and "공식 출처 표시 이름 (실제 정보)" in lacking
 
@@ -173,14 +174,14 @@ def test_demo_builds_outline_from_setting_without_research(client):
     assert [c["title"] for c in cards] == ["세모귀 프렌즈 겨울 팝업", "한눈에 보기", "자세히 보기", "놓치면 안 될 포인트", "정리"]
     assert cards[0]["source"] == "" and all(c["source"] == news.SOURCE_LINE for c in cards[1:])
     assert "2026.12.05 ~ 12.28" in cards[1]["body"] and "저장해 두고 꺼내 보세요" in cards[4]["body"]
-    assert "함께하는 친구 네모·동그랭·다이아·별이" in cards[4]["body"]
+    assert "함께하는 친구" not in cards[4]["body"]  # 친구 캐릭터는 더 쓰지 않음 (예전 자료의 친구 칸은 보존만)
     assert all(not v["errors"] for v in job["outline"]["issues"].values())
 
 
 def test_start_requires_essential_fields(client):
     job_id = draft(client, {"title": "세모 팝업", "kinds": ["popup"]})
     r = start(client, job_id)
-    assert r.status_code == 409 and "주인공 이름" in r.json()["detail"] and "장소 이름 (팝업)" in r.json()["detail"]
+    assert r.status_code == 409 and "캐릭터 또는 브랜드명" in r.json()["detail"] and "장소 이름 (팝업)" in r.json()["detail"]
 
 
 def test_setting_errors_and_brand_warnings_reach_screen(client):
@@ -307,7 +308,7 @@ def test_ai_composes_from_setting_without_web_tools(client, fake):
     call = fake.calls[0]
     assert call["tools"] == () and "[유형: 귀여운 소식]" in call["prompt"] and "실제 브랜드" in call["prompt"]
     assert "기간: 2026.12.05 ~ 12.28" in call["prompt"]  # 설정 자료가 사실로 들어감
-    assert "주인공: 세모 (토끼)" in call["prompt"] and "친구 4: 별이 (강아지)" in call["prompt"]
+    assert "캐릭터·브랜드: 세모" in call["prompt"] and "친구 4" not in call["prompt"] and "토끼" not in call["prompt"]
     cards = job["outline"]["cards"]
     assert cards[0]["source"] == "" and all(c["source"] == news.SOURCE_LINE for c in cards[1:])  # 출처 칸은 서버가 적음
     assert {s["key"]: s["status"] for s in job["steps"]}["research"] == "skipped"

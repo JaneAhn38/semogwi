@@ -41,7 +41,10 @@ IMAGE_EXTS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", 
 
 # 글자 수 제한 (카드에 들어갈 길이보다 조금 넉넉하게. 카드 칸의 제한은 템플릿이 검사합니다)
 TEXT_MAX = {"title": 30, "period": 30, "hours": 30, "closed": 30, "entry": 40, "seller": 30, "channel": 30, "memo": 1000,
-            "officialName": 26, "officialUrl": 500}  # 공식 출처 표시 이름: 카드 출처 칸('출처: ' + 이름)이 30자 안에 들어가게
+            "officialName": 26, "officialUrl": 500,  # 공식 출처 표시 이름: 카드 출처 칸('출처: ' + 이름)이 30자 안에 들어가게
+            "fee": 30, "event": 60,  # 입장료·대표 이벤트(선택): 팝업 상세(3장)의 정보 상자와 SPECIAL EVENT 상자
+            "what": 40,  # 무엇을(선택): 2장 '무엇을' 줄. 비우면 캐릭터·종류로 자동 작성 (what_line)
+            "howToNote": 40}  # 예약·구매 방법 아래 추가 안내 (구매 제한 등, 선택)
 CHARACTER_MAX = {"id": 40, "name": 12, "intro": 40, "species": 12, "personality": 40, "features": 80}
 CHARACTER_LABELS = {"id": "id", "name": "이름", "intro": "한 줄 소개", "species": "종족", "personality": "성격", "features": "특징"}
 CHARACTER_FIELDS = ("name", "intro", "species", "personality", "features")  # 사람이 적는 칸 (저장·내보내기 대상)
@@ -50,10 +53,16 @@ ASSET_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 MY_PREFIX = "my-"  # 내 캐릭터 id 앞머리. 팀 캐릭터 폴더는 이 이름으로 시작하지 않습니다
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 EXPORT_FORMAT = "semogwi-character"
-PLACE_MAX = {"name": 30, "address": 40, "station": 20, "exit": 12, "walk": 12}
+PLACE_MAX = {"name": 50, "address": 40, "station": 20, "exit": 12, "walk": 12}  # 장소: 건물명·지점명·층수까지 한 칸에 (주소는 화면에서 뺐고 예전 값은 보존)
 GOODS_MAX = {"name": 20, "price": 15, "type": 20}
 COLLAB_MAX = {"brand": 20, "benefit": 60}
-LISTS = {"perks": (4, 40), "howTo": (4, 40), "notices": (5, 40)}  # (최대 개수, 항목 글자 수)
+LISTS = {"notices": (5, 40)}  # (최대 개수, 항목 글자 수). 방문 시 유의사항
+# 4장 한정 특전: {증정 조건, 특전 이름} 최대 4개 / 예약·구매 방법: {제목, 세부 안내} 최대 4단계 (2026-11-30)
+# 예전 형식(한 줄 글)도 받습니다: 특전은 특전 이름, 예약·구매 방법은 세부 안내로 옮깁니다 (내용을 잃지 않게)
+PERK_MAX = {"condition": 24, "name": 40}
+HOWTO_MAX = {"title": 12, "detail": 40}
+PERK_ITEMS, HOWTO_ITEMS = 4, 4
+HOWTO_MODES = {"steps": "차례대로 (화살표)", "choice": "골라서 (또는)"}  # 사전 예약 / 현장 입장처럼 대신할 수 있는 방법이면 choice
 GOODS_ITEMS, COLLAB_ITEMS, COLLAB_ITEM_MAX = 4, 4, 30
 
 
@@ -89,8 +98,8 @@ def _list(value, label: str) -> list:
 
 
 LABELS = {"title": "소식 제목", "period": "기간", "hours": "운영 시간", "closed": "휴무", "entry": "입장 방식", "seller": "판매처",
-          "channel": "채널 안내", "memo": "메모", "perks": "한정 특전", "howTo": "예약·구매 방법", "notices": "주의사항",
-          "officialName": "공식 출처 표시 이름", "officialUrl": "공식 출처 링크"}
+          "channel": "채널 안내", "memo": "메모", "perks": "한정 특전", "howTo": "예약·구매 방법", "notices": "방문 시 유의사항",
+          "officialName": "공식 출처 표시 이름", "officialUrl": "공식 출처 링크", "fee": "입장료", "event": "대표 이벤트", "what": "무엇을", "howToNote": "예약·구매 추가 안내"}
 
 
 def clean_setting(raw) -> dict:
@@ -121,7 +130,7 @@ def clean_setting(raw) -> dict:
     listed = _list(listed, "캐릭터")
     if len(listed) > MAX_CHARACTERS:
         raise SettingError(f"캐릭터는 주인공 1명과 친구 {MAX_CHARACTERS - 1}명까지 적을 수 있어요")
-    out["characters"] = [clean_character(c, "주인공" if n == 0 else f"친구 {n}") for n, c in enumerate(listed)] or [clean_character({}, "주인공")]
+    out["characters"] = [clean_character(c, "표지" if n == 0 else f"친구 {n}") for n, c in enumerate(listed)] or [clean_character({}, "표지")]
     place = _obj(raw.get("place"), "장소")
     out["place"] = {k: _text(place.get(k), limit, f"장소 {k}") for k, limit in PLACE_MAX.items()}
     side = place.get("exitSide") or ""
@@ -148,7 +157,50 @@ def clean_setting(raw) -> dict:
         if len(values) > count:
             raise SettingError(f"{LABELS[key]}은(는) {count}개까지 적을 수 있어요")
         out[key] = values
+    out["perks"] = _pairs(raw.get("perks"), "perks", PERK_MAX, PERK_ITEMS, {"condition": "증정 조건", "name": "특전 이름"}, "name")
+    out["howTo"] = _pairs(raw.get("howTo"), "howTo", HOWTO_MAX, HOWTO_ITEMS, {"title": "제목", "detail": "세부 안내"}, "detail")
+    mode = raw.get("howToMode") or "steps"
+    if mode not in HOWTO_MODES:
+        raise SettingError("예약·구매 방법의 순서는 '차례대로' 또는 '골라서'로 골라 주세요")
+    out["howToMode"] = mode
     return out
+
+
+def _pairs(value, key: str, limits: dict, count: int, names: dict, legacy: str) -> list[dict]:
+    """두 칸짜리 항목 목록 (특전: 조건·이름 / 예약·구매: 제목·안내). 예전 형식의 한 줄 글은 legacy 칸으로 옮깁니다. 빈 항목은 뺍니다."""
+    label = LABELS[key]
+    items = []
+    for n, item in enumerate(_list(value, label), 1):
+        if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+            item = {legacy: item}
+        item = _obj(item, f"{label} {n}")
+        entry = {k: _text(item.get(k), limit, f"{label} {n} {names[k]}") for k, limit in limits.items()}
+        if any(entry.values()):
+            items.append(entry)
+    if len(items) > count:
+        raise SettingError(f"{label}은(는) {count}개까지 적을 수 있어요")
+    return items
+
+
+OLD_NOTICES_TITLE = "주의사항 체크리스트"  # 2026-11-30 전 4장 기본 제목 (지금은 '방문 시 유의사항')
+
+
+def upgrade_points_card(fields: dict) -> dict:
+    """예전 4장 카드 값(특전·예약 방법이 한 줄 글 목록)을 지금 형식으로 옮깁니다. 내용은 그대로 (특전 이름 / 세부 안내 칸으로).
+    기본 제목을 그대로 쓰던 카드는 새 기본 제목으로 바꿉니다 (사용자가 고친 제목은 그대로)."""
+    out = dict(fields or {})
+    if any(isinstance(v, str) for v in out.get("perks") or []):
+        out["perks"] = [{"condition": p.get("condition", ""), "name": p.get("name", "")} for p in pair_items(out["perks"], "name")]
+    if any(isinstance(v, str) for v in out.get("how_to") or []):
+        out["how_to"] = [{"title": h.get("title", ""), "detail": h.get("detail", "")} for h in pair_items(out["how_to"], "detail")]
+    if out.get("label_notices") == OLD_NOTICES_TITLE:
+        out["label_notices"] = "방문 시 유의사항"
+    return out
+
+
+def pair_items(value, legacy: str) -> list[dict]:
+    """저장된 특전·예약 목록을 {칸: 값} 형식으로 (예전 작업의 한 줄 글 목록도 그대로 읽음)."""
+    return [{legacy: v} if isinstance(v, str) else dict(v) for v in (value or []) if v]
 
 
 def clean_character(raw, role: str = "캐릭터") -> dict:
@@ -173,8 +225,17 @@ def main_character(setting: dict) -> dict:
 
 
 def friends(setting: dict) -> list[dict]:
-    """이름을 적은 친구만 (빈 친구 칸은 카드·AI 자료에서 뺍니다)."""
-    return [c for c in setting["characters"][1:] if c["name"]]
+    """친구 캐릭터. 2026-11-30부터 입력 화면이 표지 정보(이름·한 줄 소개·이미지) 하나뿐이라 카드·AI 자료에 쓰지 않습니다.
+    예전에 적은 친구 칸은 저장 자료에 그대로 남지만(호환), 화면에서 볼 수도 고칠 수도 없으므로 결과에 넣지 않습니다."""
+    return []
+
+
+def visible_setting(setting: dict) -> dict:
+    """입력 화면에 보이는 칸만 남긴 설정 자료 (브랜드 경고용). 표지 칸은 이름·한 줄 소개만, 친구 칸은 뺍니다."""
+    s = dict(setting or {})
+    main = main_character(s) if s.get("characters") else {}
+    s["characters"] = [{"name": main.get("name", ""), "intro": main.get("intro", "")}]
+    return s
 
 
 def channel_of(setting: dict) -> str:
@@ -201,13 +262,13 @@ def source_line(setting: dict | None) -> str:
 
 def setting_warnings(setting: dict) -> list[dict]:
     """실제 브랜드 금지어 경고. 가상 정보일 때만 합니다 (실제 정보에는 실제 브랜드가 들어가는 게 맞음)."""
-    return brand_warnings(setting) if is_fictional(setting) else []
+    return brand_warnings(visible_setting(setting)) if is_fictional(setting) else []
 
 
 def missing(setting: dict | None) -> list[str]:
     """제작을 시작하려면 꼭 있어야 하는 칸. 나머지는 비어 있으면 카드에서 뺍니다 (지어내지 않음)."""
     s = setting or empty_setting()
-    need = [("소식 제목", s["title"]), ("종류", s["kinds"]), ("주인공 이름", main_character(s)["name"]), ("기간", s["period"])]
+    need = [("소식 제목", s["title"]), ("종류", s["kinds"]), ("캐릭터 또는 브랜드명", main_character(s)["name"]), ("기간", s["period"])]
     lacking = [label for label, value in need if not value]
     if not s.get("infoType"):
         lacking.insert(0, "정보 종류 (실제 정보 / 가상 정보)")
@@ -216,8 +277,8 @@ def missing(setting: dict | None) -> list[str]:
     main = s.get("mainKind")
     if main == "popup" and not s["place"]["name"]:
         lacking.append("장소 이름 (팝업)")
-    if main == "goods" and not s["goods"]:
-        lacking.append("상품 1개 이상 (굿즈)")
+    if detail_template(s) == DETAIL_TEMPLATES["goods"] and not s["goods"]:
+        lacking.append("상품 1개 이상 (굿즈)")  # 3장이 굿즈 소개인 경우 (대표 굿즈, 또는 팝업 + 굿즈)
     if main == "collab" and not s["collab"]["brand"]:
         lacking.append("콜라보 브랜드 (콜라보)")
     return lacking
@@ -238,12 +299,10 @@ def setting_lines(setting: dict) -> list[str]:
     add("소식 제목", s["title"])
     add("종류", ", ".join(KINDS[k] for k in s["kinds"]))
     add("대표 종류", KINDS.get(s["mainKind"], ""))
-    for n, c in enumerate([main_character(s), *friends(s)]):
-        role = "주인공" if n == 0 else f"친구 {n}"
-        add(role, " ".join(filter(None, [c["name"], f"({c['species']})" if c["species"] else ""])))
-        add(f"{role} 한 줄 소개", c["intro"])
-        add(f"{role} 성격", c["personality"])
-        add(f"{role} 특징", c["features"])
+    # 표지 정보: 캐릭터 또는 브랜드명 · 한 줄 소개 (화면에 없는 종족·성격·특징·친구 칸은 AI 자료에 넣지 않음)
+    main = main_character(s)
+    add("캐릭터·브랜드", main["name"])
+    add("한 줄 소개", main["intro"])
     add("기간", s["period"])
     add("운영 시간", s["hours"])
     add("휴무", s["closed"])
@@ -254,15 +313,22 @@ def setting_lines(setting: dict) -> list[str]:
     add("출구", " ".join(filter(None, [place["exit"], f"(역에서 {EXIT_SIDES[place['exitSide']]})" if place["exitSide"] else ""])))
     add("역에서 걸리는 시간", place["walk"])
     add("입장 방식", s["entry"])
+    add("입장료", s.get("fee", ""))
+    add("대표 이벤트", s.get("event", ""))
+    add("무엇을", s.get("what", ""))
     for n, item in enumerate(s["goods"], 1):
         add(f"상품 {n}", " / ".join(filter(None, [item["name"], item["type"], item["price"]])))
     add("판매처", s["seller"])
     add("콜라보 브랜드", s["collab"]["brand"])
     add("콜라보 혜택", s["collab"]["benefit"])
     add("콜라보 구성", ", ".join(s["collab"]["items"]))
-    for key in ("perks", "howTo", "notices"):
-        for value in s[key]:
-            add(LABELS[key], value)
+    for p in pair_items(s.get("perks"), "name"):
+        add(LABELS["perks"], " ".join(filter(None, [p.get("condition"), p.get("name")])))
+    for h in pair_items(s.get("howTo"), "detail"):
+        add(LABELS["howTo"], " - ".join(filter(None, [h.get("title"), h.get("detail")])))
+    add(LABELS["howToNote"], s.get("howToNote", ""))
+    for value in s["notices"]:
+        add(LABELS["notices"], value)
     add("채널 안내", channel_of(s))
     add("메모", s["memo"])
     return lines
@@ -495,12 +561,22 @@ def examples() -> list[dict]:
 # 카드의 사실 칸(날짜·장소·상품·가격 등)은 데모와 실제 AI 모두 서버가 설정 자료에서 그대로 옮깁니다 (AI가 바꾸지 않음).
 # AI는 짧은 문구 칸(템플릿 필드의 copy: true, 예: 표지 한 줄·마무리 한 줄)만 씁니다.
 DETAIL_TEMPLATES = {"popup": "news-03", "goods": "news-03-goods", "collab": "news-03-collab"}  # 3장: 대표 종류에 따라
-COPY_KEYS = {"hook": ("card-01", "제목 위 한 줄", 28), "wrap": ("card-05", "마무리 한 줄", 30)}  # AI가 쓰는 짧은 문구 칸: (카드, 이름, 글자 수)
+# AI가 쓰는 짧은 문구 칸: (카드, 이름, 글자 수). 5장 마무리는 2026-11-30부터 고정 홍보 문구(promo, 사용자 수정 가능)라 AI가 쓰지 않습니다
+COPY_KEYS = {"hook": ("card-01", "제목 위 한 줄", 28)}
+
+
+def detail_template(setting: dict) -> str:
+    """3장 템플릿. 팝업 + 굿즈는 대표 종류가 팝업이어도 굿즈 소개(news-03-goods)를 씁니다 (방문 정보는 2장에 모두 있음, 2026-11-30).
+    팝업만 고른 소식은 지금처럼 팝업 상세(news-03), 콜라보는 콜라보 상세."""
+    s = setting or {}
+    main = s.get("mainKind") or "popup"
+    if main == "popup" and "goods" in (s.get("kinds") or []):
+        return DETAIL_TEMPLATES["goods"]
+    return DETAIL_TEMPLATES.get(main, "news-03")
 
 
 def template_set(setting: dict) -> list[str]:
-    main = (setting or {}).get("mainKind") or "popup"
-    return ["news-01", "news-02", DETAIL_TEMPLATES.get(main, "news-03"), "news-04", "news-05"]
+    return ["news-01", "news-02", detail_template(setting), "news-04", "news-05"]
 
 
 def _with_wa(name: str) -> str:
@@ -508,6 +584,19 @@ def _with_wa(name: str) -> str:
     last = name[-1:] if name else ""
     has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
     return f"{name}{'과' if has_final else '와'}"
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\s·.,!~\-]", "", text or "")
+
+
+def event_for_points(setting: dict, perks: list[dict]) -> str:
+    """4장 한정 특전의 '특별 이벤트' 카드. 3장(팝업 상세)에 이미 나오거나 같은 특전이 있으면 빈 값 (같은 이벤트를 두 번 쓰지 않음)."""
+    event = (setting or {}).get("event") or ""
+    if not event or detail_template(setting) == "news-03":
+        return ""
+    same = {_norm(p.get("name", "")) for p in perks} | {_norm(" ".join(filter(None, [p.get("condition"), p.get("name")]))) for p in perks}
+    return "" if _norm(event) in same else event
 
 
 def what_line(setting: dict) -> str:
@@ -522,8 +611,7 @@ def copy_defaults(setting: dict) -> dict:
     """AI를 쓰지 않을 때(데모)의 짧은 문구. 설정 자료의 말만 씁니다."""
     main = main_character(setting)
     intro = main["intro"] if len(main["intro"]) <= 28 else ""
-    return {"hook": intro or (f"{main['name']}의 새 소식" if main["name"] else ""),
-            "wrap": f"{_with_wa(main['name'])} 함께하는 {setting['title']}"[:30] if main["name"] else setting["title"][:30]}
+    return {"hook": intro or (f"{main['name']}의 새 소식" if main["name"] else "")}
 
 
 EXTRA_LABELS = {"popup": "함께 열리는 팝업", "goods": "함께 나오는 굿즈", "collab": "함께하는 콜라보"}
@@ -554,7 +642,9 @@ def extra_kind(setting: dict) -> tuple[str, list[str]]:
     """대표 종류가 아닌 두 번째 종류를 4장에 작게: (이름, 내용 1~2줄). 없거나 줄인 배치에 안 들어가면 ("", [])."""
     s = setting
     second = next((k for k in s["kinds"] if k != s["mainKind"]), "")
-    if not second or any(len(s[key]) > n for key, n in EXTRA_FITS.items()):
+    if {"popup", "goods"} <= set(s["kinds"]):
+        return "", []  # 팝업 + 굿즈: 방문 정보는 2장, 굿즈는 3장에 있어 4장에 다시 쓰지 않습니다 (2026-11-30)
+    if not second or any(len(s.get(key) or []) > n for key, n in EXTRA_FITS.items()):
         return "", []
     if second == "goods":
         lines = _pack([" ".join(filter(None, [g["name"], g["price"]])) for g in s["goods"]])
@@ -575,10 +665,15 @@ def template_fields(setting: dict, template_id: str, copy: dict | None = None) -
     if template_id == "news-01":
         return {"title": s["title"], "character_name": main["name"], "hook": text["hook"], "kinds": [KINDS[k] for k in s["kinds"]]}
     if template_id == "news-02":
-        return {**common, "what": what_line(s)[:40], "station": place["station"], "exit": place["exit"],
-                "exit_side": place["exitSide"] or "right", "walk": place["walk"]}
+        # 입장료는 3장(팝업 상세)과 같은 설정 자료(fee)를 씁니다. 비어 있으면 그 줄은 카드에서 빠집니다
+        # 팝업스토어 방문 정보를 한 장에: 장소(건물·층수 포함)·운영 시간·휴무·입장료·입장 방식·무엇을 + 약도. 주소 줄은 두지 않습니다
+        # 무엇을: 입력한 문구가 있으면 그대로, 없으면 지금처럼 '세모와 친구들의 팝업·굿즈' 식으로 자동 작성
+        return {**common, "closed": s["closed"], "fee": s.get("fee", ""), "entry": s["entry"], "what": s.get("what") or what_line(s)[:40],
+                "station": place["station"], "exit": place["exit"], "exit_side": place["exitSide"] or "right", "walk": place["walk"]}
     if template_id == "news-03":
-        return {"place": place["name"], "address": place["address"], "hours": s["hours"], "closed": s["closed"], "entry": s["entry"]}
+        # 팝업 상세: 정보 상자(장소·주소·운영 기간·운영 시간·휴무·입장료) + 입장 방식 + SPECIAL EVENT. 빈 칸은 카드에서 빠집니다
+        return {"place": place["name"], "address": place["address"], "period": s["period"], "hours": s["hours"], "closed": s["closed"],
+                "fee": s.get("fee", ""), "entry": s["entry"], "event": s.get("event", "")}  # 예전 작업의 설정 자료에는 입장료·이벤트가 없음
     if template_id == "news-03-goods":
         return {"goods": [dict(g) for g in s["goods"]], "seller": s["seller"]}
     if template_id == "news-03-collab":
@@ -586,12 +681,27 @@ def template_fields(setting: dict, template_id: str, copy: dict | None = None) -
         return {"brand": c["brand"], "character_name": main["name"], "benefit": c["benefit"], "items": list(c["items"])}
     if template_id == "news-04":
         label, lines = extra_kind(s)
-        return {"perks": list(s["perks"]), "how_to": list(s["howTo"]), "notices": list(s["notices"]),
-                "extra_label": label, "extra_lines": lines}
+        perks = pair_items(s.get("perks"), "name")
+        return {"perks": [{"condition": p.get("condition", ""), "name": p.get("name", "")} for p in perks],
+                "event": event_for_points(s, perks),
+                "how_to": [{"title": h.get("title", ""), "detail": h.get("detail", "")} for h in pair_items(s.get("howTo"), "detail")],
+                "how_to_mode": s.get("howToMode") or "steps", "how_to_note": s.get("howToNote", ""),
+                "notices": list(s["notices"]), "extra_label": label, "extra_lines": lines}
     if template_id == "news-05":
-        crew = " · ".join(c["name"] for c in friends(s))
-        return {**common, "friends_line": crew[:60], "channel": channel_of(s), "wrap": text["wrap"]}
+        # 마무리: 팝업 방문 정보(운영 기간·장소) + 저장·공유 안내 + 세모귀 계정 홍보. 운영 시간·친구 줄·캐릭터 그림은 두지 않습니다
+        return {"period": s["period"], "place": place["name"], "channel": channel_of(s)}
     raise KeyError(template_id)
+
+
+OLD_CLOSING_TITLE = "한 번에 정리"  # 2026-11-30 전 5장 기본 제목 (지금은 '우리 팝업에서 만나요!')
+
+
+def upgrade_closing_card(fields: dict) -> dict:
+    """예전 5장 카드: 기본 제목을 그대로 쓰던 카드만 새 기본 제목으로 (사용자가 고친 제목·내용은 그대로)."""
+    out = dict(fields or {})
+    if out.get("label_heading") == OLD_CLOSING_TITLE:
+        out["label_heading"] = "우리 팝업에서 만나요!"
+    return out
 
 
 TEMPLATE_ROLES = {"news-01": "표지", "news-02": "한눈에 보기", "news-03": "자세히 보기", "news-03-goods": "자세히 보기",
@@ -647,7 +757,8 @@ def demo_cards(setting: dict) -> list[dict]:
     bodies = [
         _fit([s["period"], where, s["hours"]]),
         _fit(detail_lines(s)),
-        _fit([*s["perks"][:1], *s["howTo"][:1], *s["notices"][:1]]),
+        _fit([*[" ".join(filter(None, [p.get("condition"), p.get("name")])) for p in pair_items(s["perks"], "name")][:1],
+              *[" ".join(filter(None, [h.get("title"), h.get("detail")])) for h in pair_items(s["howTo"], "detail")][:1], *s["notices"][:1]]),
         _fit([s["period"], f"함께하는 친구 {crew}" if crew else "", f"채널 {channel_of(s)}", "저장해 두고 꺼내 보세요"]),
     ]
     roles = ["표지", "한눈에 보기", "자세히 보기", "포인트", "정리"]

@@ -292,8 +292,10 @@ async def options():
                  "accent": news.ACCENT, "disclaimer": news.DISCLAIMER, "defaultChannel": news.DEFAULT_CHANNEL,
                  "hookMax": news.COPY_KEYS["hook"][2],  # 주인공 한 줄 소개가 이 글자 수 이내면 표지 한 줄에 그대로
                  "exitSides": [{"id": k, "label": v} for k, v in news.EXIT_SIDES.items()],
+                 "howToModes": [{"id": k, "label": v} for k, v in news.HOWTO_MODES.items()],
                  "limits": {"text": news.TEXT_MAX, "character": news.CHARACTER_MAX, "place": news.PLACE_MAX, "goods": news.GOODS_MAX,
                             "collab": news.COLLAB_MAX, "lists": {k: {"count": c, "max": m} for k, (c, m) in news.LISTS.items()},
+                            "perk": news.PERK_MAX, "howTo": news.HOWTO_MAX, "perkItems": news.PERK_ITEMS, "howToItems": news.HOWTO_ITEMS,
                             "maxCharacters": news.MAX_CHARACTERS, "goodsItems": news.GOODS_ITEMS, "collabItems": news.COLLAB_ITEMS, "collabItemMax": news.COLLAB_ITEM_MAX}},
         "styles": [{"id": k, **v} for k, v in THEMES.items()],
         "cutout": cutout.status(),

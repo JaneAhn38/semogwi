@@ -3,7 +3,7 @@
   "contentType": "news",
   "kind": "body",
   "label": "놓치면 안 될 포인트",
-  "purpose": "한정 특전, 예약·구매 방법, 주의사항 체크리스트 (+ 두 번째 종류를 작게)",
+  "purpose": "한정 특전(아이콘 카드), 예약·구매 방법(가로 단계), 방문 시 유의사항(체크 목록)",
   "fonts": {
     "display": "Jua",
     "body": "Gowun Dodum"
@@ -22,20 +22,76 @@
     {
       "key": "perks",
       "label": "한정 특전",
-      "type": "list",
+      "type": "items",
       "maxItems": 4,
-      "itemMax": 40
+      "fields": [
+        {
+          "key": "condition",
+          "label": "증정 조건",
+          "type": "text",
+          "max": 24
+        },
+        {
+          "key": "name",
+          "label": "특전 이름",
+          "type": "text",
+          "max": 40
+        }
+      ]
+    },
+    {
+      "key": "event",
+      "label": "특별 이벤트",
+      "type": "multiline",
+      "max": 60,
+      "hint": "입력한 SPECIAL EVENT가 한정 특전에 카드 하나로 들어가요. 비우면 카드를 숨겨요"
     },
     {
       "key": "how_to",
       "label": "예약·구매 방법",
-      "type": "list",
+      "type": "items",
       "maxItems": 4,
-      "itemMax": 40
+      "fields": [
+        {
+          "key": "title",
+          "label": "제목",
+          "type": "text",
+          "max": 12
+        },
+        {
+          "key": "detail",
+          "label": "세부 안내",
+          "type": "text",
+          "max": 40
+        }
+      ]
+    },
+    {
+      "key": "how_to_mode",
+      "label": "예약·구매 순서",
+      "type": "choice",
+      "default": "steps",
+      "hidden": true,
+      "options": [
+        {
+          "value": "steps",
+          "label": "차례대로"
+        },
+        {
+          "value": "choice",
+          "label": "골라서"
+        }
+      ]
+    },
+    {
+      "key": "how_to_note",
+      "label": "예약·구매 추가 안내",
+      "type": "text",
+      "max": 40
     },
     {
       "key": "notices",
-      "label": "주의사항",
+      "label": "방문 시 유의사항",
       "type": "list",
       "maxItems": 5,
       "itemMax": 40
@@ -71,6 +127,60 @@
           "label": "실제 정보"
         }
       ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "놓치면 안 될 포인트",
+      "placeholder": "놓치면 안 될 포인트"
+    },
+    {
+      "key": "label_perks",
+      "label": "'한정 특전' 제목",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "한정 특전",
+      "placeholder": "한정 특전"
+    },
+    {
+      "key": "label_event",
+      "label": "'특별 이벤트' 카드 문구",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "특별 이벤트",
+      "placeholder": "특별 이벤트"
+    },
+    {
+      "key": "label_how_to",
+      "label": "'예약·구매 방법' 제목",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "예약·구매 방법",
+      "placeholder": "예약·구매 방법"
+    },
+    {
+      "key": "label_notices",
+      "label": "'방문 시 유의사항' 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "방문 시 유의사항",
+      "placeholder": "방문 시 유의사항"
     }
   ],
   "images": [],
@@ -78,7 +188,8 @@
     {
       "type": "header",
       "tag": "귀여운 소식",
-      "tagFill": "accent"
+      "tagFill": "accent",
+      "tagField": "label_tag"
     },
     {
       "type": "text",
@@ -94,630 +205,309 @@
       "align": "left",
       "valign": "middle",
       "maxLines": 1,
-      "text": "놓치면 안 될 포인트"
+      "field": "label_heading",
+      "fallback": "놓치면 안 될 포인트"
     },
     {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 290,
-        "w": 936,
-        "h": 270
+      "type": "panels",
+      "x": 72,
+      "y": 284,
+      "w": 936,
+      "bottom": 1172,
+      "gap": 26,
+      "densities": [
+        {
+          "pitch": 1.1,
+          "pad": 1.1,
+          "gap": 1.2,
+          "size": 1
+        },
+        {
+          "pitch": 1,
+          "pad": 1,
+          "gap": 1,
+          "size": 1
+        },
+        {
+          "pitch": 0.9,
+          "pad": 0.8,
+          "gap": 0.75,
+          "size": 0.94
+        },
+        {
+          "pitch": 0.82,
+          "pad": 0.65,
+          "gap": 0.55,
+          "size": 0.88
+        },
+        {
+          "pitch": 0.72,
+          "pad": 0.5,
+          "gap": 0.4,
+          "size": 0.84
+        }
+      ],
+      "heading": {
+        "font": "display",
+        "size": 32,
+        "color": "ink",
+        "icon": 36,
+        "iconFill": "accent",
+        "height": 50,
+        "gap": 10
       },
-      "radius": 34,
-      "fill": "accent",
-      "if": [
-        "!extra_lines",
-        "perks"
+      "panels": [
+        {
+          "kind": "text",
+          "if": "extra_lines",
+          "fill": "soft",
+          "radius": 24,
+          "padX": 32,
+          "padY": 18,
+          "titleGap": 4,
+          "title": {
+            "field": "extra_label",
+            "fallback": "함께 있는 소식",
+            "font": "display",
+            "size": 26,
+            "color": "inkSoft"
+          },
+          "text": {
+            "field": "extra_lines",
+            "font": "body",
+            "size": 27,
+            "minSize": 18,
+            "color": "ink",
+            "maxLines": 2
+          }
+        },
+        {
+          "kind": "cards",
+          "heading": {
+            "icon": "gift",
+            "field": "label_perks",
+            "fallback": "한정 특전"
+          },
+          "field": "perks",
+          "event": {
+            "field": "event",
+            "labelField": "label_event",
+            "labelFallback": "특별 이벤트"
+          },
+          "card": {
+            "fill": "#FFE7EE",
+            "stroke": "#FFC8D7",
+            "lineWidth": 2,
+            "radius": 24,
+            "padX": 14,
+            "padY": 16,
+            "icon": 56,
+            "iconBg": "white",
+            "iconFill": "#FFC8D7",
+            "gap": 14,
+            "maxWidth": 440
+          },
+          "condition": {
+            "font": "body",
+            "size": 22,
+            "minSize": 16,
+            "color": "inkSoft"
+          },
+          "name": {
+            "font": "display",
+            "size": 30,
+            "minSize": 20,
+            "color": "ink",
+            "maxLines": 2
+          },
+          "eventName": {
+            "maxLines": 3
+          },
+          "iconRules": [
+            {
+              "icon": "camera",
+              "words": [
+                "포토",
+                "사진",
+                "촬영",
+                "네컷",
+                "인생샷"
+              ]
+            },
+            {
+              "icon": "sticker",
+              "words": [
+                "스티커",
+                "씰"
+              ]
+            },
+            {
+              "icon": "bag",
+              "words": [
+                "쇼핑백",
+                "가방",
+                "에코백",
+                "파우치",
+                "봉투"
+              ]
+            },
+            {
+              "icon": "letter",
+              "words": [
+                "엽서",
+                "편지",
+                "레터",
+                "카드"
+              ]
+            },
+            {
+              "icon": "badge",
+              "words": [
+                "배지",
+                "뱃지",
+                "키링",
+                "핀버튼",
+                "메달"
+              ]
+            },
+            {
+              "icon": "ticket",
+              "words": [
+                "쿠폰",
+                "할인",
+                "교환권",
+                "티켓",
+                "적립"
+              ]
+            },
+            {
+              "icon": "star",
+              "words": [
+                "추첨",
+                "럭키",
+                "룰렛",
+                "이벤트"
+              ]
+            }
+          ],
+          "defaultIcon": "gift"
+        },
+        {
+          "kind": "steps",
+          "heading": {
+            "icon": "ticket",
+            "field": "label_how_to",
+            "fallback": "예약·구매 방법"
+          },
+          "fill": "white",
+          "stroke": "ink",
+          "lineWidth": 3,
+          "radius": 28,
+          "padX": 22,
+          "padY": 20,
+          "field": "how_to",
+          "mode": "how_to_mode",
+          "note": "how_to_note",
+          "icon": 64,
+          "iconBg": "soft",
+          "iconFill": "white",
+          "arrowSpace": 34,
+          "arrow": "muted",
+          "choiceText": "또는",
+          "number": {
+            "fill": "#7C5CC4",
+            "color": "white"
+          },
+          "title": {
+            "font": "display",
+            "size": 28,
+            "minSize": 20,
+            "color": "ink"
+          },
+          "detail": {
+            "font": "body",
+            "size": 22,
+            "minSize": 16,
+            "color": "inkSoft",
+            "maxLines": 2
+          },
+          "noteText": {
+            "font": "body",
+            "size": 23,
+            "minSize": 17,
+            "color": "inkSoft"
+          },
+          "divider": "#E6DFEF",
+          "iconRules": [
+            {
+              "icon": "calendar",
+              "words": [
+                "예약",
+                "신청",
+                "사전",
+                "날짜",
+                "응모"
+              ]
+            },
+            {
+              "icon": "phone",
+              "words": [
+                "앱",
+                "온라인",
+                "링크",
+                "인스타",
+                "홈페이지",
+                "QR",
+                "카카오"
+              ]
+            },
+            {
+              "icon": "bag",
+              "words": [
+                "구매",
+                "결제",
+                "굿즈",
+                "쇼핑",
+                "계산"
+              ]
+            },
+            {
+              "icon": "store",
+              "words": [
+                "방문",
+                "입장",
+                "현장",
+                "매장",
+                "대기",
+                "번호표",
+                "줄"
+              ]
+            }
+          ],
+          "defaultIcon": "ticket"
+        },
+        {
+          "kind": "checks",
+          "heading": {
+            "icon": "info",
+            "field": "label_notices",
+            "fallback": "방문 시 유의사항"
+          },
+          "fill": "soft",
+          "radius": 28,
+          "padX": 32,
+          "padY": 16,
+          "field": "notices",
+          "rowHeight": 48,
+          "check": "#7C5CC4",
+          "text": {
+            "font": "body",
+            "size": 27,
+            "minSize": 20,
+            "color": "ink"
+          }
+        }
       ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 306,
-        "w": 400,
-        "h": 48
-      },
-      "font": "display",
-      "size": 34,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "한정 특전",
-      "if": [
-        "!extra_lines",
-        "perks"
-      ]
-    },
-    {
-      "type": "bullets",
-      "field": "perks",
-      "x": 116,
-      "y": 392,
-      "pitch": 50,
-      "textX": 150,
-      "width": 820,
-      "maxItems": 4,
-      "bullet": "★",
-      "font": "body",
-      "size": 30,
-      "minSize": 22,
-      "color": "ink",
-      "if": "!extra_lines"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 580,
-        "w": 936,
-        "h": 270
-      },
-      "radius": 32,
-      "fill": "white",
-      "stroke": "ink",
-      "lineWidth": 3,
-      "if": [
-        "!extra_lines",
-        "how_to"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 596,
-        "w": 400,
-        "h": 48
-      },
-      "font": "display",
-      "size": 34,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "예약·구매 방법",
-      "if": [
-        "!extra_lines",
-        "how_to"
-      ]
-    },
-    {
-      "type": "bullets",
-      "field": "how_to",
-      "x": 116,
-      "y": 682,
-      "pitch": 50,
-      "textX": 150,
-      "width": 820,
-      "maxItems": 4,
-      "bullet": "→",
-      "font": "body",
-      "size": 30,
-      "minSize": 22,
-      "color": "ink",
-      "if": "!extra_lines"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 870,
-        "w": 936,
-        "h": 288
-      },
-      "radius": 34,
-      "fill": "ink",
-      "if": [
-        "!extra_lines",
-        "notices"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 884,
-        "w": 500,
-        "h": 46
-      },
-      "font": "display",
-      "size": 32,
-      "color": "accent",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "주의사항 체크리스트",
-      "if": [
-        "!extra_lines",
-        "notices"
-      ]
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 958,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "!extra_lines",
-        "notices.0"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 936,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.0",
-      "minSize": 20,
-      "if": "!extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1002,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "!extra_lines",
-        "notices.1"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 980,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.1",
-      "minSize": 20,
-      "if": "!extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1046,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "!extra_lines",
-        "notices.2"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 1024,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.2",
-      "minSize": 20,
-      "if": "!extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1090,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "!extra_lines",
-        "notices.3"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 1068,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.3",
-      "minSize": 20,
-      "if": "!extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1134,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "!extra_lines",
-        "notices.4"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 1112,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.4",
-      "minSize": 20,
-      "if": "!extra_lines"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 290,
-        "w": 936,
-        "h": 128
-      },
-      "radius": 28,
-      "fill": "soft",
-      "stroke": "accent",
-      "lineWidth": 3,
-      "if": "extra_lines"
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 104,
-        "y": 300,
-        "w": 600,
-        "h": 36
-      },
-      "font": "display",
-      "size": 26,
-      "color": "inkSoft",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "extra_label",
-      "minSize": 20,
-      "if": "extra_lines"
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 104,
-        "y": 338,
-        "w": 872,
-        "h": 36
-      },
-      "font": "body",
-      "size": 27,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "extra_lines.0",
-      "minSize": 18
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 104,
-        "y": 374,
-        "w": 872,
-        "h": 36
-      },
-      "font": "body",
-      "size": 27,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "extra_lines.1",
-      "minSize": 18
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 434,
-        "w": 936,
-        "h": 204
-      },
-      "radius": 34,
-      "fill": "accent",
-      "if": [
-        "extra_lines",
-        "perks"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 446,
-        "w": 400,
-        "h": 48
-      },
-      "font": "display",
-      "size": 34,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "한정 특전",
-      "if": [
-        "extra_lines",
-        "perks"
-      ]
-    },
-    {
-      "type": "bullets",
-      "field": "perks",
-      "x": 116,
-      "y": 522,
-      "pitch": 44,
-      "textX": 150,
-      "width": 820,
-      "maxItems": 3,
-      "bullet": "★",
-      "font": "body",
-      "size": 30,
-      "minSize": 22,
-      "color": "ink",
-      "if": "extra_lines"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 658,
-        "w": 936,
-        "h": 204
-      },
-      "radius": 32,
-      "fill": "white",
-      "stroke": "ink",
-      "lineWidth": 3,
-      "if": [
-        "extra_lines",
-        "how_to"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 670,
-        "w": 400,
-        "h": 48
-      },
-      "font": "display",
-      "size": 34,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "예약·구매 방법",
-      "if": [
-        "extra_lines",
-        "how_to"
-      ]
-    },
-    {
-      "type": "bullets",
-      "field": "how_to",
-      "x": 116,
-      "y": 746,
-      "pitch": 44,
-      "textX": 150,
-      "width": 820,
-      "maxItems": 3,
-      "bullet": "→",
-      "font": "body",
-      "size": 30,
-      "minSize": 22,
-      "color": "ink",
-      "if": "extra_lines"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 882,
-        "w": 936,
-        "h": 276
-      },
-      "radius": 34,
-      "fill": "ink",
-      "if": [
-        "extra_lines",
-        "notices"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 896,
-        "w": 500,
-        "h": 46
-      },
-      "font": "display",
-      "size": 32,
-      "color": "accent",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "주의사항 체크리스트",
-      "if": [
-        "extra_lines",
-        "notices"
-      ]
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 970,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "extra_lines",
-        "notices.0"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 948,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.0",
-      "minSize": 20,
-      "if": "extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1012,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "extra_lines",
-        "notices.1"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 990,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.1",
-      "minSize": 20,
-      "if": "extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1054,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "extra_lines",
-        "notices.2"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 1032,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.2",
-      "minSize": 20,
-      "if": "extra_lines"
-    },
-    {
-      "type": "check",
-      "cx": 130,
-      "cy": 1096,
-      "r": 15,
-      "fill": "accent",
-      "stroke": "ink",
-      "lineWidth": 2,
-      "if": [
-        "extra_lines",
-        "notices.3"
-      ]
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 162,
-        "y": 1074,
-        "w": 820,
-        "h": 44
-      },
-      "font": "body",
-      "size": 27,
-      "color": "paper",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "notices.3",
-      "minSize": 20,
-      "if": "extra_lines"
     },
     {
       "type": "text",

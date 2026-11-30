@@ -3,7 +3,7 @@
   "contentType": "news",
   "kind": "body",
   "label": "정리",
-  "purpose": "일정 요약, 채널 안내, 저장 유도",
+  "purpose": "마무리: 팝업 방문 정보(운영 기간·장소), 저장·공유 안내, 세모귀 계정 홍보",
   "fonts": {
     "display": "Jua",
     "body": "Gowun Dodum"
@@ -21,7 +21,7 @@
   "fields": [
     {
       "key": "period",
-      "label": "기간",
+      "label": "운영 기간",
       "type": "text",
       "max": 30
     },
@@ -29,33 +29,13 @@
       "key": "place",
       "label": "장소",
       "type": "text",
-      "max": 30
-    },
-    {
-      "key": "hours",
-      "label": "운영 시간",
-      "type": "text",
-      "max": 30
-    },
-    {
-      "key": "friends_line",
-      "label": "함께하는 친구",
-      "type": "text",
-      "max": 60
+      "max": 50
     },
     {
       "key": "channel",
-      "label": "채널 안내",
+      "label": "계정명",
       "type": "text",
       "max": 30
-    },
-    {
-      "key": "wrap",
-      "label": "마무리 한 줄",
-      "type": "text",
-      "max": 30,
-      "copy": true,
-      "hint": "설정 자료에 있는 내용만, 짧게"
     },
     {
       "key": "info",
@@ -73,15 +53,27 @@
           "label": "실제 정보"
         }
       ]
-    }
-  ],
-  "images": [
+    },
     {
-      "key": "character_image",
-      "label": "주인공 그림 (작게)",
-      "hint": "표지와 같은 캐릭터 그림이 자동으로 들어가요"
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "우리 팝업에서 만나요!",
+      "placeholder": "우리 팝업에서 만나요!"
+    },
+    {
+      "key": "promo",
+      "label": "마무리 홍보 문구",
+      "type": "text",
+      "max": 24,
+      "userOnly": true,
+      "preset": "더 많은 귀여운 소식이 궁금하다면?",
+      "placeholder": "더 많은 귀여운 소식이 궁금하다면?"
     }
   ],
+  "images": [],
   "elements": [
     {
       "type": "header",
@@ -102,199 +94,157 @@
       "align": "left",
       "valign": "middle",
       "maxLines": 1,
-      "text": "한 번에 정리"
+      "field": "label_heading",
+      "fallback": "우리 팝업에서 만나요!"
     },
     {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 290,
-        "w": 936,
-        "h": 300
-      },
-      "radius": 40,
-      "fill": "accent"
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 306,
-        "w": 300,
-        "h": 44
-      },
-      "font": "display",
-      "size": 28,
-      "color": "inkSoft",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "일정 요약"
-    },
-    {
-      "type": "rows",
-      "items": [
+      "type": "panels",
+      "x": 72,
+      "y": 284,
+      "w": 936,
+      "bottom": 1146,
+      "gap": 26,
+      "densities": [
         {
-          "label": "기간",
-          "field": "period"
+          "pitch": 1.1,
+          "pad": 1.1,
+          "gap": 1.2,
+          "size": 1
         },
         {
-          "label": "장소",
-          "field": "place"
+          "pitch": 1,
+          "pad": 1,
+          "gap": 1,
+          "size": 1
         },
         {
-          "label": "운영",
-          "field": "hours"
+          "pitch": 0.9,
+          "pad": 0.85,
+          "gap": 0.8,
+          "size": 0.95
         }
       ],
-      "x": 112,
-      "y": 356,
-      "rowHeight": 72,
-      "maxRows": 3,
-      "labelWidth": 120,
-      "valueX": 250,
-      "valueWidth": 730,
-      "label": {
-        "font": "display",
-        "size": 30,
-        "color": "inkSoft"
+      "spread": {
+        "maxExtra": 34,
+        "center": true
       },
-      "value": {
-        "font": "display",
-        "size": 36,
-        "minSize": 22,
-        "color": "ink"
-      }
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 72,
-        "y": 608,
-        "w": 936,
-        "h": 50
-      },
-      "font": "display",
-      "size": 30,
-      "color": "inkSoft",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "friends_line",
-      "minSize": 20,
-      "prefix": "함께하는 친구 · "
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 676,
-        "w": 640,
-        "h": 156
-      },
-      "radius": 32,
-      "fill": "white",
-      "stroke": "ink",
-      "lineWidth": 3
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 104,
-        "y": 692,
-        "w": 400,
-        "h": 40
-      },
-      "font": "display",
-      "size": 26,
-      "color": "inkSoft",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "채널 안내"
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 104,
-        "y": 738,
-        "w": 580,
-        "h": 74
-      },
-      "font": "display",
-      "size": 50,
-      "color": "ink",
-      "align": "left",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "channel",
-      "minSize": 28
-    },
-    {
-      "type": "circle",
-      "cx": 866,
-      "cy": 754,
-      "r": 118,
-      "fill": "accent"
-    },
-    {
-      "type": "image",
-      "slot": "character_image",
-      "box": {
-        "x": 768,
-        "y": 656,
-        "w": 196,
-        "h": 196
-      },
-      "shape": "circle",
-      "emptyFill": "white"
-    },
-    {
-      "type": "rect",
-      "box": {
-        "x": 72,
-        "y": 862,
-        "w": 936,
-        "h": 150
-      },
-      "radius": 75,
-      "fill": "white",
-      "stroke": "ink",
-      "lineWidth": 4
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 112,
-        "y": 862,
-        "w": 856,
-        "h": 150
-      },
-      "font": "display",
-      "size": 56,
-      "color": "ink",
-      "align": "center",
-      "valign": "middle",
-      "maxLines": 1,
-      "text": "저장해 두고 꺼내 보세요",
-      "minSize": 36
-    },
-    {
-      "type": "text",
-      "box": {
-        "x": 72,
-        "y": 1036,
-        "w": 936,
-        "h": 52
-      },
-      "font": "body",
-      "size": 32,
-      "color": "inkSoft",
-      "align": "center",
-      "valign": "middle",
-      "maxLines": 1,
-      "field": "wrap",
-      "minSize": 22
+      "panels": [
+        {
+          "kind": "iconrows",
+          "fill": "accent",
+          "radius": 36,
+          "padX": 40,
+          "padY": 24,
+          "title": {
+            "text": "팝업 방문 정보",
+            "font": "display",
+            "size": 28,
+            "color": "inkSoft"
+          },
+          "items": [
+            {
+              "icon": "calendar",
+              "field": "period"
+            },
+            {
+              "icon": "pin",
+              "field": "place"
+            }
+          ],
+          "rowHeight": 64,
+          "icon": 48,
+          "iconBg": "white",
+          "iconFill": "accent",
+          "value": {
+            "font": "display",
+            "size": 36,
+            "minSize": 24,
+            "color": "ink",
+            "maxLines": 2
+          }
+        },
+        {
+          "kind": "tiles",
+          "fill": "#FFE7EE",
+          "stroke": "#FFC8D7",
+          "lineWidth": 2,
+          "radius": 36,
+          "padX": 40,
+          "padY": 26,
+          "title": {
+            "text": "귀여운 순간을 놓치지 마세요!",
+            "font": "display",
+            "size": 34,
+            "color": "ink"
+          },
+          "items": [
+            {
+              "icon": "bookmark",
+              "title": "저장하기",
+              "detail": "방문 전에 다시 보기"
+            },
+            {
+              "icon": "share",
+              "title": "공유하기",
+              "detail": "함께 갈 친구에게"
+            }
+          ],
+          "icon": 72,
+          "iconBg": "white",
+          "iconFill": "#FFC8D7",
+          "gap": 56,
+          "divider": "#FFC8D7",
+          "itemTitle": {
+            "font": "display",
+            "size": 30,
+            "color": "ink"
+          },
+          "itemDetail": {
+            "font": "body",
+            "size": 24,
+            "color": "inkSoft"
+          }
+        },
+        {
+          "kind": "lines",
+          "lineGap": 10,
+          "items": [
+            {
+              "text": "세상의 모든 귀여운 것들",
+              "font": "body",
+              "size": 26,
+              "color": "inkSoft"
+            },
+            {
+              "text": "세모귀",
+              "font": "display",
+              "size": 64,
+              "color": "ink"
+            },
+            {
+              "field": "channel",
+              "fallback": "@semogwi",
+              "icon": "instagram",
+              "iconFill": "white",
+              "font": "display",
+              "size": 32,
+              "color": "ink",
+              "pill": {
+                "fill": "accent",
+                "h": 62,
+                "padX": 28
+              }
+            },
+            {
+              "field": "promo",
+              "fallback": "더 많은 귀여운 소식이 궁금하다면?",
+              "font": "body",
+              "size": 26,
+              "color": "inkSoft"
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "rect",

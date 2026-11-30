@@ -402,27 +402,40 @@ const SemogwiRenderer = (() => {
     ctx.restore();
   }
 
-  async function drawHeader(ctx, tpl, el) {
+  // 고정 문구를 바꾸는 편집 칸(tagField·leftField·labelField·prefixField)의 값. 비어 있으면 템플릿의 원래 문구를 씁니다
+  const editedText = (spec, path, fallback) => {
+    const value = path ? getPath(spec.fields || {}, path) : "";
+    return typeof value === "string" && value.trim() ? value : fallback;
+  };
+  const HEADER_TAG_MAX = 560; // 머리 태그 상자 최대 너비 (왼쪽 '세모귀' 글자와 겹치지 않게)
+
+  // 돌려주는 값: 머리 태그가 칸을 넘쳤는지 (편집한 태그만 검사합니다. 고정 태그는 지금 모양 그대로)
+  async function drawHeader(ctx, tpl, el, spec) {
     await drawLogo(ctx, 72, 72, 84, 74);
     setFont(ctx, tpl, "display", 38);
     ctx.fillStyle = tplColor(tpl, "ink");
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillText("세모귀", 170, 108);
-    setFont(ctx, tpl, "display", 27);
-    const width = ctx.measureText(el.tag).width + 54;
+    const tag = el.tagField ? editedText(spec, el.tagField, el.tag) : el.tag;
+    let size = 27;
+    setFont(ctx, tpl, "display", size);
+    while (el.tagField && ctx.measureText(tag).width + 54 > HEADER_TAG_MAX && size > 20) setFont(ctx, tpl, "display", --size);
+    const width = ctx.measureText(tag).width + 54;
     ctx.beginPath();
     ctx.roundRect(1008 - width, 82, width, 54, 27);
     ctx.fillStyle = tplColor(tpl, el.tagFill || "accent");
     ctx.fill();
     ctx.fillStyle = tplColor(tpl, "ink");
     ctx.textAlign = "center";
-    ctx.fillText(el.tag, 1008 - width / 2, 110);
+    ctx.fillText(tag, 1008 - width / 2, 110);
+    return Boolean(el.tagField) && width > HEADER_TAG_MAX;
   }
 
   function drawFooter(ctx, tpl, el, spec) {
-    // parts는 빈 값을 빼고 " · "로 잇습니다 (예: 안내 문구 · 출처)
-    const left = el.parts ? el.parts.map((p) => fillTokens(spec, p).trim()).filter(Boolean).join(" · ") : fillTokens(spec, el.left || "");
+    // parts는 빈 값을 빼고 " · "로 잇습니다 (예: 안내 문구 · 출처). leftField가 있으면 그 칸의 문구가 기본 문구 대신 들어갑니다
+    const left = el.parts ? el.parts.map((p) => fillTokens(spec, p).trim()).filter(Boolean).join(" · ")
+      : fillTokens(spec, el.leftField ? editedText(spec, el.leftField, el.left || "") : el.left || "");
     let overflow = false;
     const y = 1239 + (el.dy || 0);
     if (left) overflow = drawTextBox(ctx, tpl, left, { box: { x: 73, y, w: 780, h: 42 }, font: "body", size: 26, minSize: 18, color: "inkSoft", align: "left", valign: "middle", maxLines: 1 });
@@ -465,10 +478,31 @@ const SemogwiRenderer = (() => {
     const dh = src.h * scale;
     const cx = x + inset + bw / 2 + clampNum(image.dx, -1, 1, 0) * bw;
     const cy = y + inset + bh / 2 + clampNum(image.dy, -1, 1, 0) * bh;
+    const left = cx - dw / 2;
+    const top = cy - dh / 2;
     ctx.save();
-    shapePath(ctx, { ...el, type: "image" });
-    ctx.clip();
-    ctx.drawImage(img, src.x, src.y, src.w, src.h, cx - dw / 2, cy - dh / 2, dw, dh);
+    if (el.clipBox) {
+      // 이미지 자리 밖으로 나와도 되는 안전 영역 (예: 귀여운 소식 표지). 글자 영역은 이 범위 밖이라 침범하지 않습니다
+      const c = el.clipBox;
+      ctx.beginPath();
+      ctx.rect(c.x, c.y, c.w, c.h);
+      ctx.clip();
+      const inside = left >= x - 0.5 && top >= y - 0.5 && left + dw <= x + w + 0.5 && top + dh <= y + h + 0.5;
+      if (image.variant !== "cutout") {
+        // 배경이 있는 원본 사진: 자리 안이면 지금처럼 자리 모양으로, 자리 밖으로 커지면 사진 자체의 둥근 모서리로 자릅니다
+        if (inside) shapePath(ctx, { ...el, type: "image" });
+        else {
+          ctx.beginPath();
+          ctx.roundRect(left, top, dw, dh, el.radius || 0);
+        }
+        ctx.clip();
+      }
+      // 누끼(투명 배경): 원형 배경·이미지 자리에 잘리지 않고 그대로 겹쳐 나옵니다
+    } else {
+      shapePath(ctx, { ...el, type: "image" });
+      ctx.clip();
+    }
+    ctx.drawImage(img, src.x, src.y, src.w, src.h, left, top, dw, dh);
     ctx.restore();
     return false;
   }
@@ -497,12 +531,13 @@ const SemogwiRenderer = (() => {
   // 항목 이름과 내용 줄. items(고정 이름 + 필드) 또는 field(pairs)를 받고, 빈 줄은 빼서 위로 당깁니다.
   function drawRows(ctx, tpl, el, spec) {
     const rows = el.items
-      ? el.items.map((item) => ({ label: item.label, value: getPath(spec.fields, item.field), key: baseKey(item.field) })).filter((r) => !isEmpty(r.value))
+      ? el.items.map((item) => ({ label: editedText(spec, item.labelField, item.label), value: getPath(spec.fields, item.field), key: baseKey(item.field),
+        labelKey: item.labelField || baseKey(item.field) })).filter((r) => !isEmpty(r.value))
       : (getPath(spec.fields, el.field) || []).map((item) => ({ ...item, key: baseKey(el.field) }));
     const overflow = [];
     rows.slice(0, el.maxRows || 4).forEach((row, i) => {
       const top = el.y + el.rowHeight * i;
-      if (drawTextBox(ctx, tpl, row.label, { ...el.label, box: { x: el.x, y: top + (el.labelDy || 0), w: el.labelWidth, h: el.rowHeight }, align: "left", valign: "middle", maxLines: 1, minSize: el.label.minSize || 20 })) overflow.push(row.key);
+      if (drawTextBox(ctx, tpl, row.label, { ...el.label, box: { x: el.x, y: top + (el.labelDy || 0), w: el.labelWidth, h: el.rowHeight }, align: "left", valign: "middle", maxLines: 1, minSize: el.label.minSize || 20 })) overflow.push(row.labelKey || row.key);
       if (drawTextBox(ctx, tpl, row.value, { ...el.value, box: { x: el.valueX, y: top + (el.valueDy || 0), w: el.valueWidth, h: el.rowHeight }, align: "left", valign: "middle", maxLines: 1 })) overflow.push(row.key);
     });
     return overflow;
@@ -561,6 +596,619 @@ const SemogwiRenderer = (() => {
 
   // 가상 약도 (귀여운 소식 2장): 실제 지도가 아니라 길 · 역 · 출구 · 핀만 그립니다.
   // 출구 방향(side)이 left면 역의 왼쪽 출구로 나가 왼쪽 끝의 핀까지, 아니면 오른쪽으로 갑니다. 역이 없으면 핀만 가운데에 둡니다.
+  // ---------- panels: 내용 양에 맞춰 높이가 바뀌는 상자를 위에서부터 쌓습니다 (귀여운 소식 팝업 상세) ----------
+  // 상자 종류: rows(이름표·내용 줄, 빈 줄은 빼고 길면 2줄) / text(제목 + 내용). 내용이 없는 상자는 통째로 숨깁니다.
+  // 여유 → 기본 → 촘촘 순서로 간격을 정해 영역(y ~ bottom)에 들어가는 가장 넉넉한 배치를 씁니다. 촘촘해도 넘치면 넘침으로 알립니다.
+  const PANEL_DENSITY = [
+    { pitch: 1.25, pad: 1.2, gap: 1.2, size: 1 },
+    { pitch: 1, pad: 1, gap: 1, size: 1 },
+    { pitch: 0.84, pad: 0.75, gap: 0.7, size: 0.92 },
+  ];
+
+  // ---------- 아이콘: 이미지 파일 없이 캔버스 선으로 그립니다 (미리보기와 PNG가 같고, 외부 다운로드가 없음) ----------
+  // 좌표는 가운데 (0, 0), 반지름 1 기준. s(모양, 면 채움 여부) · dot(점) · line(선)
+  const ICONS = {
+    gift: ({ c, s, line }) => {
+      s(() => c.rect(-0.78, -0.12, 1.56, 0.97));
+      s(() => c.rect(-0.9, -0.46, 1.8, 0.34));
+      line(0, -0.46, 0, 0.85);
+      s(() => c.ellipse(-0.27, -0.66, 0.27, 0.17, -0.45, 0, Math.PI * 2));
+      s(() => c.ellipse(0.27, -0.66, 0.27, 0.17, 0.45, 0, Math.PI * 2));
+    },
+    sticker: ({ c, s, dot }) => {
+      s(() => { c.moveTo(-0.8, -0.8); c.lineTo(0.8, -0.8); c.lineTo(0.8, 0.3); c.lineTo(0.3, 0.8); c.lineTo(-0.8, 0.8); c.closePath(); });
+      s(() => { c.moveTo(0.8, 0.3); c.lineTo(0.3, 0.3); c.lineTo(0.3, 0.8); }, false);
+      dot(-0.3, -0.25, 0.09); dot(0.2, -0.25, 0.09);
+      s(() => c.arc(-0.05, -0.05, 0.32, 0.2 * Math.PI, 0.8 * Math.PI), false);
+    },
+    bag: ({ c, s }) => {
+      s(() => c.arc(0, -0.28, 0.34, Math.PI, Math.PI * 2), false);
+      s(() => { c.moveTo(-0.74, -0.28); c.lineTo(0.74, -0.28); c.lineTo(0.63, 0.86); c.lineTo(-0.63, 0.86); c.closePath(); });
+    },
+    letter: ({ c, s }) => {
+      s(() => c.rect(-0.88, -0.58, 1.76, 1.16));
+      s(() => { c.moveTo(-0.88, -0.58); c.lineTo(0, 0.1); c.lineTo(0.88, -0.58); }, false);
+    },
+    camera: ({ c, s, dot }) => {
+      s(() => c.roundRect(-0.36, -0.76, 0.72, 0.34, 0.08));
+      s(() => c.roundRect(-0.9, -0.48, 1.8, 1.25, 0.22));
+      s(() => c.arc(0, 0.14, 0.36, 0, Math.PI * 2));
+      dot(0.6, -0.22, 0.07);
+    },
+    badge: ({ c, s, dot }) => {
+      s(() => { c.moveTo(-0.36, 0.1); c.lineTo(-0.52, 0.92); c.lineTo(-0.22, 0.76); c.lineTo(-0.06, 0.96); c.lineTo(0.04, 0.2); c.closePath(); });
+      s(() => { c.moveTo(0.36, 0.1); c.lineTo(0.52, 0.92); c.lineTo(0.22, 0.76); c.lineTo(0.06, 0.96); c.lineTo(-0.04, 0.2); c.closePath(); });
+      s(() => c.arc(0, -0.24, 0.56, 0, Math.PI * 2));
+      dot(0, -0.24, 0.16);
+    },
+    ticket: ({ c, s, line }) => {
+      s(() => {
+        c.moveTo(-0.9, -0.55); c.lineTo(0.9, -0.55); c.lineTo(0.9, -0.18); c.arc(0.9, 0, 0.18, -Math.PI / 2, Math.PI / 2, true);
+        c.lineTo(0.9, 0.55); c.lineTo(-0.9, 0.55); c.lineTo(-0.9, 0.18); c.arc(-0.9, 0, 0.18, Math.PI / 2, -Math.PI / 2, true); c.closePath();
+      });
+      c.setLineDash([0.13, 0.13]); line(0.3, -0.42, 0.3, 0.42); c.setLineDash([]);
+    },
+    star: ({ c, s }) => s(() => {
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 0.42 : 0.94;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        c.lineTo(Math.cos(a) * r, Math.sin(a) * r + 0.06);
+      }
+      c.closePath();
+    }),
+    calendar: ({ c, s, line, dot }) => {
+      s(() => c.roundRect(-0.85, -0.62, 1.7, 1.47, 0.16));
+      line(-0.85, -0.18, 0.85, -0.18);
+      line(-0.42, -0.86, -0.42, -0.46); line(0.42, -0.86, 0.42, -0.46);
+      for (const y of [0.14, 0.5]) for (const x of [-0.45, 0, 0.45]) dot(x, y, 0.08);
+    },
+    store: ({ c, s }) => {
+      s(() => c.rect(-0.75, -0.3, 1.5, 1.15));
+      s(() => { c.moveTo(-0.92, -0.3); c.lineTo(-0.74, -0.82); c.lineTo(0.74, -0.82); c.lineTo(0.92, -0.3); c.closePath(); });
+      s(() => c.rect(-0.22, 0.28, 0.44, 0.57));
+    },
+    phone: ({ c, s, line, dot }) => {
+      s(() => c.roundRect(-0.52, -0.92, 1.04, 1.84, 0.22));
+      line(-0.2, -0.68, 0.2, -0.68);
+      dot(0, 0.66, 0.08);
+    },
+    info: ({ c, s, line, dot }) => {
+      s(() => c.arc(0, 0, 0.9, 0, Math.PI * 2));
+      dot(0, -0.42, 0.11);
+      line(0, -0.1, 0, 0.5);
+    },
+    check: ({ c, s }) => s(() => { c.moveTo(-0.6, 0.02); c.lineTo(-0.16, 0.44); c.lineTo(0.62, -0.42); }, false),
+    pin: ({ c, s }) => {
+      s(() => {
+        c.moveTo(0, 0.95);
+        c.bezierCurveTo(-0.5, 0.35, -0.72, 0.05, -0.72, -0.25);
+        c.arc(0, -0.25, 0.72, Math.PI, 0);
+        c.bezierCurveTo(0.72, 0.05, 0.5, 0.35, 0, 0.95);
+        c.closePath();
+      });
+      s(() => c.arc(0, -0.27, 0.27, 0, Math.PI * 2));
+    },
+    bookmark: ({ c, s }) => s(() => { c.moveTo(-0.6, -0.9); c.lineTo(0.6, -0.9); c.lineTo(0.6, 0.92); c.lineTo(0, 0.45); c.lineTo(-0.6, 0.92); c.closePath(); }),
+    share: ({ c, s, line }) => {
+      line(-0.45, 0.02, 0.45, -0.5); line(-0.45, 0.02, 0.45, 0.54);
+      s(() => c.arc(0.52, -0.55, 0.3, 0, Math.PI * 2));
+      s(() => c.arc(0.52, 0.58, 0.3, 0, Math.PI * 2));
+      s(() => c.arc(-0.52, 0.02, 0.3, 0, Math.PI * 2));
+    },
+    instagram: ({ c, s, dot }) => {
+      s(() => c.roundRect(-0.86, -0.86, 1.72, 1.72, 0.45));
+      s(() => c.arc(0, 0, 0.4, 0, Math.PI * 2));
+      dot(0.48, -0.48, 0.1);
+    },
+  };
+
+  // 아이콘 하나를 (cx, cy)에 반지름 r로 그립니다. opt: stroke(선 색), fill(면 색), lineWidth(px)
+  function drawIcon(ctx, tpl, name, cx, cy, r, opt = {}) {
+    const draw = ICONS[name] || ICONS.gift;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(r, r);
+    ctx.lineWidth = (opt.lineWidth || Math.max(2.2, r * 0.13)) / r;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const stroke = tplColor(tpl, opt.stroke || "ink");
+    ctx.strokeStyle = stroke;
+    const s = (build, filled = true) => {
+      ctx.beginPath();
+      build();
+      if (filled) {
+        ctx.fillStyle = tplColor(tpl, opt.fill || "white");
+        ctx.fill();
+      }
+      ctx.stroke();
+    };
+    const dot = (x, y, radius) => { ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fillStyle = stroke; ctx.fill(); };
+    const line = (x1, y1, x2, y2) => s(() => { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }, false);
+    draw({ c: ctx, s, dot, line });
+    ctx.restore();
+  }
+
+  // 입력한 글에 들어 있는 낱말로 아이콘을 고릅니다 (규칙 순서대로, 없으면 기본 아이콘)
+  function pickIcon(rules, fallback, ...texts) {
+    for (const text of texts) {
+      if (!text) continue;
+      const found = (rules || []).find((r) => r.words.some((w) => text.includes(w)));
+      if (found) return found.icon;
+    }
+    return fallback || "gift";
+  }
+
+  // 영역 제목(아이콘 + 글자). 세 영역이 같은 모양을 씁니다
+  // height·scale: 촘촘한 배치에서는 제목 줄도 조금 낮고 작게 (measurePanel이 정함)
+  function drawHeading(ctx, tpl, el, panel, spec, top, height, scale) {
+    const h = el.heading;
+    const icon = Math.round(h.icon * scale);
+    const size = Math.round(h.size * scale);
+    drawIcon(ctx, tpl, panel.heading.icon, el.x + icon / 2 + 2, top + height / 2, (icon / 2) * 0.78, { fill: h.iconFill || "accent" });
+    const text = editedText(spec, panel.heading.field, panel.heading.fallback);
+    return drawTextBox(ctx, tpl, text, { font: h.font, size, minSize: Math.round(size * 0.75), color: h.color,
+      box: { x: el.x + icon + 14, y: top, w: el.w - icon - 14, h: height }, align: "left", valign: "middle", maxLines: 1 });
+  }
+
+  const asPairs = (value, legacy) => (Array.isArray(value) ? value : [])
+    .map((v) => (typeof v === "string" ? { [legacy]: v } : v || {}))
+    .filter((v) => Object.values(v).some((x) => typeof x === "string" && x.trim()));
+
+  // cards: 한정 특전 카드 격자 (아이콘 · 증정 조건 · 특전 이름). 특별 이벤트가 있으면 카드 하나를 더합니다
+  function measureCards(ctx, tpl, el, p, spec, d) {
+    const items = asPairs(getPath(spec.fields, p.field), "name").map((v) => ({ condition: v.condition || "", name: v.name || "" }));
+    const event = p.event ? getPath(spec.fields, p.event.field) : "";
+    if (!isEmpty(event)) items.push({ condition: editedText(spec, p.event.labelField, p.event.labelFallback), name: event, event: true });
+    if (!items.length) return null;
+    const c = p.card;
+    const n = items.length;
+    const cols = n <= 3 ? n : n === 4 ? 2 : 3;
+    const gap = Math.round(c.gap * d.gap);
+    const cardW = Math.min(n <= 2 ? c.maxWidth || Infinity : Infinity, (el.w - gap * (cols - 1)) / cols);
+    const pad = Math.round(c.padY * d.pad);
+    const iconD = Math.round(c.icon * Math.min(1, d.size));
+    const cs = Math.round(p.condition.size * d.size);
+    const ns = Math.round(p.name.size * d.size);
+    const innerW = cardW - c.padX * 2;
+    for (const it of items) {
+      it.cond = it.condition ? fitLines(ctx, tpl, it.condition, { ...p.condition, size: cs, maxLines: 1 }, innerW, cs * 1.35) : null;
+      const maxLines = it.event ? (p.eventName || {}).maxLines || p.name.maxLines : p.name.maxLines;
+      it.nameFit = it.name ? fitLines(ctx, tpl, it.name, { ...p.name, size: ns, maxLines, lineHeight: 1.2 }, innerW, maxLines * ns * 1.2) : null;
+      it.icon = pickIcon(p.iconRules, p.defaultIcon, it.name, it.condition);
+      it.h = pad * 2 + iconD + Math.round(10 * d.pad) + (it.cond ? Math.round(cs * 1.35) + 4 : 0) + (it.nameFit ? it.nameFit.lines.length * it.nameFit.size * 1.2 : 0);
+    }
+    const rows = [];
+    for (let i = 0; i < n; i += cols) rows.push(items.slice(i, i + cols));
+    const rowH = rows.map((r) => Math.max(...r.map((it) => it.h)));
+    return { panel: p, rows, rowH, cols, cardW, gap, pad, iconD, innerW, h: rowH.reduce((a, b) => a + b, 0) + gap * (rows.length - 1) };
+  }
+
+  function drawCards(ctx, tpl, el, m, top, overflow) {
+    const p = m.panel;
+    const c = p.card;
+    let y = top;
+    m.rows.forEach((row, r) => {
+      const rowW = row.length * m.cardW + (row.length - 1) * m.gap;
+      let x = el.x + (el.w - rowW) / 2;
+      for (const it of row) {
+        paint(ctx, tpl, { type: "rect", box: { x, y, w: m.cardW, h: m.rowH[r] }, radius: c.radius, fill: c.fill, stroke: c.stroke, lineWidth: c.lineWidth });
+        let cy = y + (m.rowH[r] - it.h) / 2 + m.pad; // 카드 안 내용을 세로 가운데로
+        const cx = x + m.cardW / 2;
+        paint(ctx, tpl, { type: "circle", cx, cy: cy + m.iconD / 2, r: m.iconD / 2, fill: c.iconBg || "white" });
+        drawIcon(ctx, tpl, it.icon, cx, cy + m.iconD / 2, m.iconD * 0.3, { fill: c.iconFill || "white" });
+        cy += m.iconD + Math.round(10 * (m.pad / c.padY));
+        if (it.cond) {
+          const h = Math.round(it.cond.size * 1.35);
+          drawTextBox(ctx, tpl, it.condition, { ...p.condition, size: it.cond.size, minSize: it.cond.size, maxLines: 1, box: { x: x + c.padX, y: cy, w: m.innerW, h }, align: "center", valign: "middle" });
+          if (it.cond.overflow) overflow.push(it.event ? p.event.labelField : baseKey(p.field));
+          cy += h + 4;
+        }
+        if (it.nameFit) {
+          const h = it.nameFit.lines.length * it.nameFit.size * 1.2;
+          drawTextBox(ctx, tpl, it.name, { ...p.name, size: it.nameFit.size, minSize: it.nameFit.size, maxLines: it.nameFit.lines.length, lineHeight: 1.2,
+            box: { x: x + c.padX, y: cy, w: m.innerW, h }, align: "center", valign: "top" });
+          if (it.nameFit.overflow) overflow.push(it.event ? p.event.field : baseKey(p.field));
+        }
+        x += m.cardW + m.gap;
+      }
+      y += m.rowH[r] + m.gap;
+    });
+  }
+
+  // steps: 예약·구매 방법 가로 단계. 차례대로(steps)는 번호와 화살표, 골라서(choice)는 '또는'으로 잇습니다. 아래에 추가 안내
+  function measureSteps(ctx, tpl, el, p, spec, d) {
+    const items = asPairs(getPath(spec.fields, p.field), "detail").map((v) => ({ title: v.title || "", detail: v.detail || "" }));
+    const note = getPath(spec.fields, p.note);
+    if (!items.length && isEmpty(note)) return null;
+    const modeField = (tpl.fields || []).find((f) => f.key === p.mode);
+    const mode = getPath(spec.fields, p.mode) || (modeField && modeField.default) || "steps";
+    const padX = p.padX ?? 22;
+    const padY = Math.round((p.padY ?? 20) * d.pad);
+    const innerW = el.w - padX * 2;
+    const n = items.length;
+    const colW = n ? (innerW - p.arrowSpace * (n - 1)) / n : 0;
+    const iconD = Math.round(p.icon * Math.min(1, d.size));
+    const ts = Math.round(p.title.size * d.size);
+    const ds = Math.round(p.detail.size * d.size);
+    for (const it of items) {
+      it.titleFit = it.title ? fitLines(ctx, tpl, it.title, { ...p.title, size: ts, maxLines: 1 }, colW - 8, ts * 1.3) : null;
+      it.detailFit = it.detail ? fitLines(ctx, tpl, it.detail, { ...p.detail, size: ds, lineHeight: 1.25 }, colW - 8, (p.detail.maxLines || 2) * ds * 1.25) : null;
+      it.icon = pickIcon(p.iconRules, p.defaultIcon, it.title, it.detail);
+      it.h = iconD + 10 + (it.titleFit ? Math.round(ts * 1.3) : 0) + (it.detailFit ? 4 + it.detailFit.lines.length * it.detailFit.size * 1.25 : 0);
+    }
+    const contentH = n ? Math.max(...items.map((it) => it.h)) : 0;
+    const ns = Math.round(p.noteText.size * d.size);
+    const noteFit = isEmpty(note) ? null : fitLines(ctx, tpl, note, { ...p.noteText, size: ns, maxLines: 1 }, innerW, ns * 1.4);
+    const divGap = Math.round(14 * d.pad);
+    const noteH = noteFit ? Math.round(ns * 1.4) + (n ? divGap * 2 : 0) : 0;
+    return { panel: p, items, mode, padX, padY, innerW, colW, iconD, contentH, note, noteFit, divGap, noteH, h: padY * 2 + contentH + noteH };
+  }
+
+  function drawSteps(ctx, tpl, el, m, top, overflow) {
+    const p = m.panel;
+    const y0 = top + m.padY;
+    m.items.forEach((it, i) => {
+      const x = el.x + m.padX + i * (m.colW + p.arrowSpace);
+      const cx = x + m.colW / 2;
+      const iconCy = y0 + m.iconD / 2;
+      paint(ctx, tpl, { type: "circle", cx, cy: iconCy, r: m.iconD / 2, fill: p.iconBg || "soft" });
+      drawIcon(ctx, tpl, it.icon, cx, iconCy, m.iconD * 0.3, { fill: p.iconFill || "white" });
+      if (m.mode === "steps" && m.items.length > 1) {
+        // 차례대로: 아이콘 왼쪽 위에 번호
+        const bx = cx - m.iconD / 2 + 4;
+        const by = y0 + 6;
+        paint(ctx, tpl, { type: "circle", cx: bx, cy: by, r: 14, fill: p.number.fill });
+        drawTextBox(ctx, tpl, String(i + 1), { font: "display", size: 18, color: p.number.color, box: { x: bx - 14, y: by - 14, w: 28, h: 28 }, align: "center", valign: "middle", maxLines: 1 });
+      }
+      let y = y0 + m.iconD + 10;
+      if (it.titleFit) {
+        const h = Math.round(it.titleFit.size * 1.3);
+        drawTextBox(ctx, tpl, it.title, { ...p.title, size: it.titleFit.size, minSize: it.titleFit.size, maxLines: 1, box: { x: x + 4, y, w: m.colW - 8, h }, align: "center", valign: "middle" });
+        if (it.titleFit.overflow) overflow.push(baseKey(p.field));
+        y += h;
+      }
+      if (it.detailFit) {
+        y += 4;
+        const h = it.detailFit.lines.length * it.detailFit.size * 1.25;
+        drawTextBox(ctx, tpl, it.detail, { ...p.detail, size: it.detailFit.size, minSize: it.detailFit.size, maxLines: it.detailFit.lines.length, lineHeight: 1.25,
+          box: { x: x + 4, y, w: m.colW - 8, h }, align: "center", valign: "top" });
+        if (it.detailFit.overflow) overflow.push(baseKey(p.field));
+      }
+      if (i < m.items.length - 1) {
+        // 단계 사이: 차례대로는 작은 화살표, 골라서는 '또는'
+        const sx = x + m.colW + p.arrowSpace / 2;
+        if (m.mode === "choice") {
+          drawTextBox(ctx, tpl, p.choiceText || "또는", { font: "display", size: 18, minSize: 14, color: p.arrow || "muted", box: { x: sx - p.arrowSpace / 2, y: iconCy - 14, w: p.arrowSpace, h: 28 }, align: "center", valign: "middle", maxLines: 1 });
+        } else {
+          ctx.save();
+          ctx.strokeStyle = tplColor(tpl, p.arrow || "muted");
+          ctx.lineWidth = 3.5;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, iconCy - 10);
+          ctx.lineTo(sx + 5, iconCy);
+          ctx.lineTo(sx - 5, iconCy + 10);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    });
+    if (m.noteFit) {
+      let y = y0 + m.contentH;
+      if (m.items.length) {
+        y += m.divGap;
+        ctx.save();
+        ctx.strokeStyle = tplColor(tpl, p.divider || "soft");
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(el.x + m.padX, y);
+        ctx.lineTo(el.x + el.w - m.padX, y);
+        ctx.stroke();
+        ctx.restore();
+        y += m.divGap;
+      }
+      const h = Math.round(m.noteFit.size * 1.4);
+      drawTextBox(ctx, tpl, m.note, { ...p.noteText, size: m.noteFit.size, minSize: m.noteFit.size, maxLines: 1, box: { x: el.x + m.padX, y, w: m.innerW, h }, align: "center", valign: "middle" });
+      if (m.noteFit.overflow) overflow.push(baseKey(p.note));
+    }
+  }
+
+  // checks: 체크 목록 (방문 시 유의사항). 문장 앞에 보라색 체크, 긴 문장은 2줄
+  function measureChecks(ctx, tpl, el, p, spec, d) {
+    const items = (getPath(spec.fields, p.field) || []).filter((v) => typeof v === "string" && v.trim());
+    if (!items.length) return null;
+    const padX = p.padX ?? 32;
+    const padY = Math.round((p.padY ?? 16) * d.pad);
+    const pitch = Math.round(p.rowHeight * d.pitch);
+    const ts = Math.round(p.text.size * d.size);
+    const textW = el.w - padX * 2 - 44;
+    const rows = items.map((text) => {
+      let fit = fitLines(ctx, tpl, text, { ...p.text, size: ts, minSize: Math.max(p.text.minSize || 18, Math.round(ts * 0.85)), maxLines: 1 }, textW, pitch);
+      if (fit.overflow) fit = fitLines(ctx, tpl, text, { ...p.text, size: ts, maxLines: 2, lineHeight: 1.25 }, textW, ts * 2.5);
+      return { text, fit, h: pitch + (fit.lines.length - 1) * fit.size * 1.25 };
+    });
+    return { panel: p, rows, padX, padY, pitch, textW, h: padY * 2 + rows.reduce((s, r) => s + r.h, 0) };
+  }
+
+  function drawChecks(ctx, tpl, el, m, top, overflow) {
+    const p = m.panel;
+    let y = top + m.padY;
+    for (const row of m.rows) {
+      drawIcon(ctx, tpl, "check", el.x + m.padX + 13, y + m.pitch / 2, 13, { stroke: p.check, lineWidth: 4.5 });
+      const lh = row.fit.size * 1.25;
+      const textTop = y + (m.pitch - (row.fit.lines.length > 1 ? lh : row.fit.size * 1.35)) / 2;
+      drawTextBox(ctx, tpl, row.text, { ...p.text, size: row.fit.size, minSize: row.fit.size, maxLines: row.fit.lines.length, lineHeight: row.fit.lines.length > 1 ? 1.25 : 1.35,
+        box: { x: el.x + m.padX + 44, y: textTop, w: m.textW, h: row.fit.lines.length > 1 ? row.fit.lines.length * lh : row.fit.size * 1.35 }, align: "left", valign: "top" });
+      if (row.fit.overflow) overflow.push(baseKey(p.field));
+      y += row.h;
+    }
+  }
+
+  // iconrows: 아이콘 + 내용 줄 (상자 안 제목 한 줄). 빈 줄은 빼고, 긴 내용은 최대 2줄 (귀여운 소식 5장 팝업 방문 정보)
+  function measureIconRows(ctx, tpl, el, p, spec, d) {
+    const rows = p.items.map((item) => ({ item, value: getPath(spec.fields, item.field) })).filter((r) => !isEmpty(r.value));
+    if (!rows.length) return null;
+    const padX = p.padX ?? 40;
+    const padY = Math.round((p.padY ?? 24) * d.pad);
+    const pitch = Math.round(p.rowHeight * d.pitch);
+    const vs = Math.round(p.value.size * d.size);
+    const iconD = Math.round(p.icon * Math.min(1, d.size));
+    const textW = el.w - padX * 2 - iconD - 18;
+    const titleH = p.title ? Math.round(p.title.size * 1.45) : 0;
+    const lh = 1.25;
+    for (const r of rows) {
+      r.fit = fitLines(ctx, tpl, r.value, { ...p.value, size: vs, minSize: Math.max(p.value.minSize || 20, Math.round(vs * 0.82)), maxLines: 1 }, textW, pitch);
+      if (r.fit.overflow) r.fit = fitLines(ctx, tpl, r.value, { ...p.value, size: vs, maxLines: p.value.maxLines || 2, lineHeight: lh }, textW, (p.value.maxLines || 2) * vs * lh);
+      r.h = pitch + (r.fit.lines.length - 1) * r.fit.size * lh;
+    }
+    return { panel: p, rows, padX, padY, pitch, iconD, textW, titleH, lh, h: padY * 2 + titleH + rows.reduce((s, r) => s + r.h, 0) };
+  }
+
+  function drawIconRows(ctx, tpl, el, m, top, overflow) {
+    const p = m.panel;
+    let y = top + m.padY;
+    if (p.title) {
+      drawTextBox(ctx, tpl, p.title.text, { ...p.title, box: { x: el.x + m.padX, y, w: el.w - m.padX * 2, h: m.titleH }, align: "left", valign: "middle", maxLines: 1 });
+      y += m.titleH;
+    }
+    for (const r of m.rows) {
+      const cy = y + m.pitch / 2; // 아이콘은 첫 줄 높이에 맞춥니다
+      paint(ctx, tpl, { type: "circle", cx: el.x + m.padX + m.iconD / 2, cy, r: m.iconD / 2, fill: p.iconBg || "white" });
+      drawIcon(ctx, tpl, r.item.icon, el.x + m.padX + m.iconD / 2, cy, m.iconD * 0.3, { fill: p.iconFill || "white" });
+      const lines = r.fit.lines.length;
+      const textH = lines > 1 ? lines * r.fit.size * m.lh : r.fit.size * 1.35;
+      const textTop = lines > 1 ? y + (m.pitch - r.fit.size * m.lh) / 2 : y + (m.pitch - textH) / 2;
+      drawTextBox(ctx, tpl, r.value, { ...p.value, size: r.fit.size, minSize: r.fit.size, maxLines: lines, lineHeight: lines > 1 ? m.lh : 1.35,
+        box: { x: el.x + m.padX + m.iconD + 18, y: textTop, w: m.textW, h: textH }, align: "left", valign: "top" });
+      if (r.fit.overflow) overflow.push(baseKey(r.item.field));
+      y += r.h;
+    }
+  }
+
+  // tiles: 가운데 제목 + 가로로 같은 너비의 칸(아이콘 · 제목 · 설명). 고정 안내 (귀여운 소식 5장 저장·공유)
+  function measureTiles(ctx, tpl, el, p, spec, d) {
+    const padY = Math.round((p.padY ?? 26) * d.pad);
+    const padX = p.padX ?? 40;
+    const titleH = p.title ? Math.round(p.title.size * 1.5) : 0;
+    const titleGap = p.title ? Math.round(14 * d.pad) : 0;
+    const iconD = Math.round(p.icon * Math.min(1, d.size));
+    const n = p.items.length;
+    const colW = (el.w - padX * 2 - p.gap * (n - 1)) / n;
+    const ts = Math.round(p.itemTitle.size * d.size);
+    const ds = Math.round(p.itemDetail.size * d.size);
+    const tileH = iconD + 10 + Math.round(ts * 1.35) + Math.round(ds * 1.4);
+    return { panel: p, padY, padX, titleH, titleGap, iconD, colW, ts, ds, tileH, h: padY * 2 + titleH + titleGap + tileH };
+  }
+
+  function drawTiles(ctx, tpl, el, m, top, overflow) {
+    const p = m.panel;
+    let y = top + m.padY;
+    if (p.title) {
+      if (drawTextBox(ctx, tpl, p.title.text, { ...p.title, minSize: Math.round(p.title.size * 0.75), box: { x: el.x + m.padX, y, w: el.w - m.padX * 2, h: m.titleH }, align: "center", valign: "middle", maxLines: 1 })) overflow.push("text");
+      y += m.titleH + m.titleGap;
+    }
+    p.items.forEach((it, i) => {
+      const x = el.x + m.padX + i * (m.colW + p.gap);
+      const cx = x + m.colW / 2;
+      if (i > 0 && p.divider) {
+        ctx.save();
+        ctx.strokeStyle = tplColor(tpl, p.divider);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(x - p.gap / 2, y + 6);
+        ctx.lineTo(x - p.gap / 2, y + m.tileH - 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+      paint(ctx, tpl, { type: "circle", cx, cy: y + m.iconD / 2, r: m.iconD / 2, fill: p.iconBg || "white" });
+      drawIcon(ctx, tpl, it.icon, cx, y + m.iconD / 2, m.iconD * 0.3, { fill: p.iconFill || "white" });
+      let ty = y + m.iconD + 10;
+      const th = Math.round(m.ts * 1.35);
+      drawTextBox(ctx, tpl, it.title, { ...p.itemTitle, size: m.ts, minSize: Math.round(m.ts * 0.8), box: { x, y: ty, w: m.colW, h: th }, align: "center", valign: "middle", maxLines: 1 });
+      ty += th;
+      drawTextBox(ctx, tpl, it.detail, { ...p.itemDetail, size: m.ds, minSize: Math.round(m.ds * 0.8), box: { x, y: ty, w: m.colW, h: Math.round(m.ds * 1.4) }, align: "center", valign: "middle", maxLines: 1 });
+    });
+  }
+
+  // lines: 가운데 정렬 글줄 묶음 (상자 없음). 줄마다 고정 문구(text) 또는 필드(+기본 문구), 아이콘 알약(pill) 선택 (귀여운 소식 5장 브랜드 홍보)
+  function measureTextLines(ctx, tpl, el, p, spec, d) {
+    const rows = p.items.map((it) => {
+      const text = it.field ? editedText(spec, it.field, it.fallback || "") : it.text;
+      if (!text) return null;
+      const size = Math.round(it.size * d.size);
+      const h = it.pill ? Math.round(it.pill.h * Math.min(1, d.size)) : Math.round(size * 1.35);
+      return { it, text, size, h };
+    }).filter(Boolean);
+    if (!rows.length) return null;
+    const gap = Math.round((p.lineGap ?? 10) * d.gap);
+    return { panel: p, rows, gap, h: rows.reduce((s, r) => s + r.h, 0) + gap * (rows.length - 1) };
+  }
+
+  function drawTextLines(ctx, tpl, el, m, top, overflow) {
+    let y = top;
+    for (const r of m.rows) {
+      const it = r.it;
+      if (it.pill) {
+        // 아이콘 + 글자를 알약 안 가운데에 (예: 인스타그램 아이콘 + @semogwi)
+        const iconR = r.h * 0.24;
+        setFont(ctx, tpl, it.font, r.size);
+        const maxW = el.w - 80;
+        let size = r.size;
+        while (ctx.measureText(r.text).width + iconR * 2 + 12 + it.pill.padX * 2 > maxW && size > Math.round(r.size * 0.7)) setFont(ctx, tpl, it.font, --size);
+        const textW = ctx.measureText(r.text).width;
+        const w = Math.min(maxW, textW + iconR * 2 + 12 + it.pill.padX * 2);
+        const x = el.x + (el.w - w) / 2;
+        paint(ctx, tpl, { type: "rect", box: { x, y, w, h: r.h }, radius: r.h / 2, fill: it.pill.fill, stroke: it.pill.stroke, lineWidth: it.pill.lineWidth });
+        if (it.icon) drawIcon(ctx, tpl, it.icon, x + it.pill.padX + iconR, y + r.h / 2, iconR, { fill: it.iconFill || "white" });
+        if (drawTextBox(ctx, tpl, r.text, { font: it.font, size, minSize: size, color: it.color, box: { x: x + it.pill.padX + iconR * 2 + 12, y, w: textW + 2, h: r.h }, align: "left", valign: "middle", maxLines: 1 })
+          || textW + iconR * 2 + 12 + it.pill.padX * 2 > maxW) overflow.push(it.field || "text");
+      } else if (drawTextBox(ctx, tpl, r.text, { font: it.font, size: r.size, minSize: Math.round(r.size * 0.75), color: it.color, box: { x: el.x, y, w: el.w, h: r.h }, align: "center", valign: "middle", maxLines: 1 })) {
+        overflow.push(it.field || "text");
+      }
+      y += r.h + m.gap;
+    }
+  }
+
+  const PANEL_LIST = { cards: [measureCards, drawCards], steps: [measureSteps, drawSteps], checks: [measureChecks, drawChecks],
+    iconrows: [measureIconRows, drawIconRows], tiles: [measureTiles, drawTiles], lines: [measureTextLines, drawTextLines] };
+
+  function measurePanel(ctx, tpl, el, panel, spec, d) {
+    const m = measurePanelBox(ctx, tpl, el, panel, spec, d);
+    if (!m) return null;
+    // 영역 제목(heading)이 있으면 상자 위에 한 줄을 더합니다
+    m.boxH = m.h;
+    m.headScale = Math.min(1, d.size);
+    m.headH = panel.heading && el.heading ? Math.round(el.heading.height * Math.min(1, d.pitch)) : 0;
+    m.hh = m.headH ? m.headH + Math.round((el.heading.gap ?? 8) * d.gap) : 0;
+    m.h += m.hh;
+    return m;
+  }
+
+  function measurePanelBox(ctx, tpl, el, panel, spec, d) {
+    if (panel.if && !conditionMet(tpl, spec.fields, panel.if)) return null;
+    if (PANEL_LIST[panel.kind]) return PANEL_LIST[panel.kind][0](ctx, tpl, el, panel, spec, d);
+    if (panel.kind === "map") {
+      // 약도 상자: 제목 줄(titleH) + 약도(mapHeight, 촘촘한 배치에서는 minMapHeight까지 줄임) + 아래 여백. 디자인은 drawMap 그대로
+      const mapH = Math.round(Math.max(panel.minMapHeight || panel.mapHeight, Math.min(panel.mapHeight, panel.mapHeight * (d.map ?? 1))));
+      const title = (panel.titles || []).find((t) => !t.if || conditionMet(tpl, spec.fields, t.if));
+      return { panel, mapH, title: title ? title.text : "", h: panel.titleH + mapH + (panel.padBottom ?? 6) };
+    }
+    const padX = panel.padX ?? 40;
+    const padY = Math.round((panel.padY ?? 28) * d.pad);
+    const innerW = el.w - padX * 2;
+    if (panel.kind === "rows") {
+      const pitch = Math.round((panel.rowHeight || 72) * d.pitch);
+      const vs = Math.round(panel.value.size * d.size);
+      const valueW = innerW - panel.labelWidth;
+      const lh = panel.value.lineHeight || 1.25;
+      const rows = [];
+      for (const item of panel.items) {
+        const value = getPath(spec.fields, item.field);
+        if (isEmpty(value)) continue;
+        // 한 줄에 들어가면 한 줄(조금 줄이는 것까지), 아니면 최대 2줄로 감쌉니다
+        let fit = fitLines(ctx, tpl, value, { ...panel.value, size: vs, minSize: Math.max(panel.value.minSize || 20, Math.round(vs * 0.82)), maxLines: 1 }, valueW, pitch);
+        if (fit.overflow) fit = fitLines(ctx, tpl, value, { ...panel.value, size: vs, maxLines: 2, lineHeight: lh }, valueW, vs * lh * 2);
+        const h = pitch + (fit.lines.length - 1) * fit.size * lh;
+        rows.push({ item, value, fit, h, label: editedText(spec, item.labelField, item.label) });
+      }
+      if (!rows.length) return null;
+      return { panel, padX, padY, rows, pitch, lh, valueW, h: padY * 2 + rows.reduce((s, r) => s + r.h, 0) };
+    }
+    const raw = getPath(spec.fields, panel.text.field);
+    const value = Array.isArray(raw) ? raw.filter((v) => typeof v === "string" && v.trim()).join("\n") : raw; // 목록이면 줄마다 하나
+    if (isEmpty(value)) return null;
+    const t = panel.title;
+    const titleH = Math.round(t.size * 1.45);
+    const ts = Math.round(panel.text.size * d.size);
+    const lh = panel.text.lineHeight || 1.3;
+    const fit = fitLines(ctx, tpl, value, { ...panel.text, size: ts, lineHeight: lh }, innerW, (panel.text.maxLines || 2) * ts * lh);
+    const textH = fit.lines.length * fit.size * lh;
+    const gap = Math.round((panel.titleGap ?? 6) * d.pad);
+    return { panel, padX, padY, fit, value, title: editedText(spec, t.field, t.fallback), titleH, textH, gap, lh, innerW,
+      h: padY * 2 + titleH + gap + textH };
+  }
+
+  function drawPanels(ctx, tpl, el, spec) {
+    const avail = el.bottom - el.y;
+    let laid = null;
+    for (const d of el.densities || PANEL_DENSITY) {
+      const items = el.panels.map((p) => measurePanel(ctx, tpl, el, p, spec, d)).filter(Boolean);
+      const gap = Math.round((el.gap ?? 22) * d.gap);
+      const total = items.reduce((s, m) => s + m.h, 0) + gap * Math.max(0, items.length - 1);
+      laid = { items, gap, total };
+      if (total <= avail) break;
+    }
+    const overflow = [];
+    if (laid.total > el.bottom - el.y && laid.items.length) {
+      // 가장 아래 상자가 영역 밖으로 밀립니다: 그 상자의 내용 칸을 넘침으로 알립니다 (게시 전에 줄이도록)
+      const last = laid.items[laid.items.length - 1];
+      overflow.push(last.panel.kind === "rows" ? baseKey(last.rows[last.rows.length - 1].item.field)
+        : last.panel.kind === "map" ? baseKey(last.panel.map.place)
+        : PANEL_LIST[last.panel.kind] ? baseKey(last.panel.field) : baseKey(last.panel.text.field));
+    }
+    let top = el.y;
+    if (el.spread && laid.total < avail && laid.items.length) {
+      // spread: 내용이 적어 남는 공간은 상자 사이 간격에 나눠 주고(maxExtra까지), 그래도 남으면 묶음을 세로 가운데에 둡니다
+      const n = laid.items.length;
+      const extra = n > 1 ? Math.min((avail - laid.total) / (n - 1), el.spread.maxExtra || 0) : 0;
+      laid.gap += extra;
+      laid.total += extra * (n - 1);
+      if (el.spread.center) top += (avail - laid.total) / 2;
+    }
+    for (const m of laid.items) {
+      const p = m.panel;
+      const next = top + m.h + laid.gap;
+      if (m.hh) {
+        if (drawHeading(ctx, tpl, el, p, spec, top, m.headH, m.headScale)) overflow.push(p.heading.field);
+        top += m.hh; // 영역 제목 아래부터 상자
+      }
+      paint(ctx, tpl, { type: "rect", box: { x: el.x, y: top, w: el.w, h: m.boxH }, radius: p.radius ?? 32, fill: p.fill, stroke: p.stroke, lineWidth: p.lineWidth });
+      if (PANEL_LIST[p.kind]) {
+        PANEL_LIST[p.kind][1](ctx, tpl, el, m, top, overflow);
+      } else if (p.kind === "map") {
+        if (m.title) drawTextBox(ctx, tpl, m.title, { ...p.title, box: { x: el.x + (p.titleX ?? 32), y: top + (p.titleY ?? 16), w: 300, h: 40 }, align: "left", valign: "middle", maxLines: 1 });
+        overflow.push(...drawMap(ctx, tpl, { ...p.map, box: { x: el.x, y: top + p.titleH, w: el.w, h: m.mapH } }, spec));
+      } else if (p.kind === "rows") {
+        let y = top + m.padY;
+        m.rows.forEach((row, i) => {
+          if (i > 0 && p.divider) {
+            ctx.save();
+            ctx.strokeStyle = tplColor(tpl, p.divider);
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 8]);
+            ctx.beginPath();
+            ctx.moveTo(el.x + m.padX, y);
+            ctx.lineTo(el.x + el.w - m.padX, y);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // 이름표는 첫 줄 높이에 맞춥니다 (내용이 2줄이어도 이름표는 위쪽 줄과 나란히)
+          if (drawTextBox(ctx, tpl, row.label, { ...p.label, box: { x: el.x + m.padX, y, w: p.labelWidth - 16, h: m.pitch }, align: "left", valign: "middle", maxLines: 1, minSize: p.label.minSize || 20 })) {
+            overflow.push(row.item.labelField || baseKey(row.item.field));
+          }
+          const textTop = y + (m.pitch - row.fit.size * m.lh) / 2;
+          const box = { x: el.x + m.padX + p.labelWidth, y: textTop, w: m.valueW, h: row.fit.lines.length * row.fit.size * m.lh };
+          drawTextBox(ctx, tpl, row.value, { ...p.value, size: row.fit.size, minSize: row.fit.size, maxLines: row.fit.lines.length, lineHeight: m.lh, box, align: "left", valign: "top" });
+          if (row.fit.overflow) overflow.push(baseKey(row.item.field));
+          y += row.h;
+        });
+      } else {
+        const t = p.title;
+        const tx = el.x + m.padX;
+        if (drawTextBox(ctx, tpl, m.title, { ...t, box: { x: tx, y: top + m.padY, w: m.innerW, h: m.titleH }, align: "left", valign: "middle", maxLines: 1, minSize: t.minSize || 20 })) {
+          overflow.push(t.field);
+        }
+        const box = { x: tx, y: top + m.padY + m.titleH + m.gap, w: m.innerW, h: m.textH };
+        drawTextBox(ctx, tpl, m.value, { ...p.text, size: m.fit.size, minSize: m.fit.size, maxLines: m.fit.lines.length, lineHeight: m.lh, box, align: "left", valign: "top" });
+        if (m.fit.overflow) overflow.push(baseKey(p.text.field));
+      }
+      top = next;
+    }
+    return overflow;
+  }
+
   function drawMap(ctx, tpl, el, spec) {
     const value = (key) => (key ? getPath(spec.fields, key) : "") || "";
     const station = value(el.station), exit = value(el.exit), walk = value(el.walk), place = value(el.place);
@@ -620,7 +1268,11 @@ const SemogwiRenderer = (() => {
     ctx.restore();
     const pw = Math.min(380, w - 40);
     const px = Math.min(Math.max(pinX - pw / 2, x + 20), x + w - 20 - pw);
-    label(place, el.place, { x: px, y: cy - r * 1.1 - 52, w: pw, h: 44 }, { font: "display", size: 32, minSize: 20, color: "ink", align: "center" });
+    const placeOpt = { font: "display", size: 32, minSize: 20, color: "ink", align: "center" };
+    if (place && fitLines(ctx, tpl, place, { ...placeOpt, minSize: 26, maxLines: 1 }, pw, 44).overflow) {
+      // 긴 장소명(건물·지점·층수를 함께 적은 경우): 26px 아래로 줄여야 하면 핀 위 한 줄을 약도 너비만큼 넓혀 씁니다 (짧은 이름은 지금 모양 그대로)
+      label(place, el.place, { x: x + 20, y: cy - r * 1.1 - 52, w: w - 40, h: 44 }, { ...placeOpt, minSize: 18 });
+    } else label(place, el.place, { x: px, y: cy - r * 1.1 - 52, w: pw, h: 44 }, placeOpt);
     return overflow;
   }
 
@@ -1025,8 +1677,8 @@ const SemogwiRenderer = (() => {
     for (const el of tpl.elements) {
       if (el.if && !conditionMet(tpl, spec.fields, el.if)) continue;
       if (el.ifNoImage && spec.images && spec.images[el.ifNoImage]) continue; // 예: 다음 캐릭터 이미지가 있으면 '?'를 그리지 않음
-      if (el.type === "header") await drawHeader(ctx, tpl, el);
-      else if (el.type === "footer") mark(drawFooter(ctx, tpl, el, spec), "source");
+      if (el.type === "header") mark(await drawHeader(ctx, tpl, el, spec), el.tagField);
+      else if (el.type === "footer") mark(drawFooter(ctx, tpl, el, spec), el.leftField || "source");
       else if (el.type === "rect" || el.type === "circle") paint(ctx, tpl, el);
       else if (el.type === "line") {
         ctx.beginPath();
@@ -1058,15 +1710,19 @@ const SemogwiRenderer = (() => {
       else if (el.type === "chips") mark(drawChips(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "badges") mark(drawBadges(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "map") mark(drawMap(ctx, tpl, el, spec), "");
+      else if (el.type === "panels") mark(drawPanels(ctx, tpl, el, spec), "");
       else if (el.type === "bullets") mark(drawBullets(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "pill" || el.type === "text") {
         let value = el.field ? getPath(spec.fields, el.field) : fillTokens(spec, el.text);
         // fallback: 값이 비면 템플릿이 정한 기본 안내 문구를 그립니다 (예: 다음 캐릭터 미정 → '???')
         if (isEmpty(value) && el.fallback) value = el.fallback;
         if (isEmpty(value)) continue;
-        if (el.prefix && typeof value === "string") value = `${el.prefix}${value}`; // 예: 'No. ' + 회차
+        // 예: 'No. ' + 회차. prefixField가 있으면 그 칸의 이름표 + prefixJoin (예: '판매처' + ' · ')
+        const prefix = el.prefixField && editedText(spec, el.prefixField, "") ? `${editedText(spec, el.prefixField, "")}${el.prefixJoin ?? ""}` : el.prefix;
+        if (prefix && typeof value === "string") value = `${prefix}${value}`;
         const name = el.field ? baseKey(el.field) : "text";
-        mark(el.type === "pill" ? drawPill(ctx, tpl, el, value) : drawTextBox(ctx, tpl, value, el), name);
+        const over = el.type === "pill" ? drawPill(ctx, tpl, el, value) : drawTextBox(ctx, tpl, value, el);
+        mark(over && el.prefixField ? [name, el.prefixField] : over, name);
       }
     }
     if (options.demo) drawDemoMark(ctx, { ...tpl.palette, fonts: tpl.fonts });

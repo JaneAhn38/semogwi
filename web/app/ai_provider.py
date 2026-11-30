@@ -1373,8 +1373,7 @@ class AIProvider:
             value = " ".join(str((parsed.structured or {}).get(key) or "").split())
             if value and len(value) <= limit and not unsupported_numbers(value, text):
                 copy.setdefault(frame, {})[key] = value
-        cards = [{**c, "fields": templates.clean_fields(templates.TEMPLATES[c["template"]], c["fields"])}
-                 for c in news.template_cards(setting, job["templateSet"], copy)]
+        cards = templates.cards_with_presets(news.template_cards(setting, job["templateSet"], copy))
         return {"status": "ok", "research": research, "cards": cards, "calls": [claude_cli.call_meta("compose", parsed)]}
 
     def classify_type(self, job: dict) -> dict:

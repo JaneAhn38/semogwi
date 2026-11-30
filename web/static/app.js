@@ -1241,7 +1241,7 @@
     const data = new FormData();
     data.append("image", file);
     if (await newsJobAction(`news/characters/${index}/image`, () => ({ method: "POST", body: data }))) {
-      show("form-note", "캐릭터 그림을 올렸어요. 오른쪽 이미지 목록에서 배경 제거를 할 수 있어요.");
+      show("form-note", "표지 이미지를 올렸어요. 오른쪽 이미지 목록에서 배경 제거를 할 수 있어요.");
     }
   }
 
@@ -2229,8 +2229,14 @@
         el("small", { class: "hint", textContent: "필수 정보가 없으면 자유 구성으로 확인된 정보만 담아요." })));
     }
     form.append(editField("역할", el("input", { type: "text", value: card.role, name: "role" }), 10));
+    let presetNote = false;
     for (const field of tpl.fields) {
       if (field.hidden) continue;
+      if ("preset" in field && !presetNote) {
+        // 카드 제목·이름표처럼 템플릿에 들어 있던 고정 문구 (귀여운 소식). 비우면 원래 문구로 보입니다
+        presetNote = true;
+        form.append(el("p", { class: "hint", textContent: "카드에 들어가는 제목·이름표·안내 문구예요. 고치면 카드에 그대로 들어가고, 비우면 원래 문구로 보여요." }));
+      }
       form.append(templateControl(field, card.fields[field.key], card.frame));
       const source = fieldSourceText(card, field);
       if (source) form.append(el("small", { class: "hint field-source", textContent: `${field.label} 출처: ${source} (저장된 내용 기준)` }));

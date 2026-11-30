@@ -538,13 +538,13 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .friend-card-controls { display: grid; gap: 10px; margin-top: 8px; }
 
 /* ---------- 귀여운 소식: 가상 설정 자료 양식 (news-form.js) ---------- */
-.news-field { padding: 14px; background: var(--lavender-soft); border: 2px solid #d9ccf5; border-radius: 20px; }
-.news-field > legend { padding: 0 6px; background: var(--lavender-soft); border-radius: 8px; }
+.news-field { padding: 14px; background: #fff5f8; border: 2px solid #ffc8d7; border-radius: 20px; }
+.news-field > #news-form > :first-child { margin-top: 0; }
 .news-notice { margin: 0 0 10px; font-size: .88rem; line-height: 1.55; }
 .news-notice small { color: var(--ink-soft); }
 .news-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .news-tools select { flex: 1 1 140px; width: auto; min-width: 0; padding: 7px 10px; }
-.news-section { margin-top: 14px; padding-top: 12px; border-top: 2px dashed #d9ccf5; }
+.news-section { margin-top: 14px; padding-top: 12px; border-top: 2px dashed #ffc8d7; }
 .news-section h3 { margin: 0 0 4px; font-family: var(--font-display); font-size: 1rem; font-weight: 400; }
 .news-section > .hint { margin: 0 0 8px; }
 .news-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; }
@@ -560,6 +560,8 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-rows { display: grid; gap: 6px; }
 .news-row { display: grid; grid-template-columns: 18px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr); gap: 6px; align-items: end; }
 .news-row-no { padding-bottom: 10px; color: var(--ink-soft); font-size: .8rem; text-align: center; }
+.news-row.is-pair { grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr); } /* 4장 한정 특전(조건·이름), 예약·구매 방법(제목·안내) */
+.news-grid > .news-label.is-wide { grid-column: 1 / -1; margin-top: 4px; }
 .news-status { margin-top: 12px; }
 .news-status p { margin: 4px 0; font-size: .86rem; }
 .news-missing { color: var(--ink-soft); }
@@ -568,7 +570,7 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
 .news-counter.is-over { color: var(--butter-deep); font-weight: 700; }
 .news-char-list { display: grid; gap: 10px; margin-top: 4px; }
 .news-char { padding: 10px; background: #fff; border: 2px solid var(--line); border-radius: 16px; }
-.news-char.is-main { border-color: #b9a6ea; }
+.news-char.is-main { border-color: var(--pink); }
 .news-char-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .news-char-thumb { flex: none; width: 64px; height: 64px; object-fit: contain; background: var(--cream); border-radius: 12px; }
 .news-char-thumb.is-empty { display: grid; place-items: center; color: var(--ink-soft); font-size: .72rem; border: 2px dashed var(--line); }
@@ -583,4 +585,5 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
   .news-grid { grid-template-columns: minmax(0, 1fr); }
   .news-row { grid-template-columns: 18px minmax(0, 1fr); }
   .news-row > .news-input:not(:first-of-type) { grid-column: 2; }
+  .news-row.is-pair { grid-template-columns: 18px minmax(0, 1fr); }
 }
