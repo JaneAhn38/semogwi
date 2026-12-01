@@ -15,8 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import asyncio
+from contextlib import asynccontextmanager
 
-from . import access, claude_cli, cutout, detail_images, instagram_routes, jobs, news, research_library, site_policy, templates
+from . import access, claude_cli, cutout, detail_images, instagram, instagram_routes, jobs, news, research_library, site_policy, templates
 from .outline import CardEdit
 from .provider import CONTENT_TYPES, DEFAULT_THEME, LEGACY_TYPES, THEMES
 
@@ -37,7 +38,18 @@ CSP = (
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 )
 
-app = FastAPI(title="세모귀 웹", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app):
+    # share.bat으로 켰을 때만: 터널 주소가 생기면(바뀌면) 서버 창에 바로 출력
+    watcher = asyncio.create_task(instagram.watch_tunnel()) if instagram.tunnel_watch_enabled() else None
+    try:
+        yield
+    finally:
+        if watcher:
+            watcher.cancel()
+
+
+app = FastAPI(title="세모귀 웹", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 access.announce()
 
 

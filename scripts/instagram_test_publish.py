@@ -191,6 +191,8 @@ def main():
             else:
                 error = record.get("error") or {}
                 say(f"[실패] {error.get('code')}: {error.get('message')}")
+                if error.get("meta"):
+                    say(f"       Meta 원본 오류: {json.dumps(error['meta'], ensure_ascii=False)}")
             return
         time.sleep(POLL_SECONDS)
     say(f"[확인 필요] 10분이 지나도 끝나지 않았어요. 나중에 {server}/api/instagram/publish/{publish_id} 를 열어 보세요.")

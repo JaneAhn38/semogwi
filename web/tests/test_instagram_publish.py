@@ -221,6 +221,22 @@ def test_publish_failures_are_recorded(setup, monkeypatch, meta, code):
     assert list(instagram_publish.media_dir().glob("*.jpg")) == []  # 실패해도 임시 JPEG는 지움
 
 
+def test_meta_raw_error_fields_are_recorded(setup, monkeypatch, caplog):
+    blocked = {"message": "API access blocked.", "type": "OAuthException", "code": 200, "error_subcode": 2207050,
+               "is_transient": False, "fbtrace_id": "AbC123trace"}
+    meta = FakeMeta(fail={"child": (400, blocked)})
+    monkeypatch.setattr(instagram, "transport", httpx.MockTransport(meta))
+    with caplog.at_level("WARNING", logger="semogwi.instagram"), client() as c:
+        result, _ = wait_done(c, c.post("/api/instagram/publish", **form()).json()["publishId"])
+    raw = result["error"]["meta"]
+    assert result["error"]["code"] == "meta_error"
+    assert raw == {"step": "1번째 이미지 올리기", "httpStatus": 400, "code": 200, "error_subcode": 2207050,
+                   "type": "OAuthException", "is_transient": False, "fbtrace_id": "AbC123trace", "message": "API access blocked."}
+    assert "AbC123trace" in caplog.text and TOKEN not in caplog.text and SECRET not in caplog.text
+    saved = next(instagram_publish.records_dir().glob("*.json")).read_text(encoding="utf-8")
+    assert f"{PUBLIC}" in saved and TOKEN not in saved and SECRET not in saved
+
+
 def test_unreachable_tunnel_fails_before_upload(setup, monkeypatch):
     meta = FakeMeta()
 
@@ -289,6 +305,40 @@ def test_public_url_found_from_cloudflared_log(setup, monkeypatch):
     with client() as c:
         body = c.get("/api/instagram/status").json()
     assert instagram.public_url() == "https://new-two-three.trycloudflare.com" and body["reason"] == ""
+
+
+def test_watch_tunnel_prints_address_and_problems(setup, monkeypatch, capsys):
+    """share.bat 서버 창: 429 같은 실패 줄을 알리고, 주소가 생기면 바로 출력하고 ping을 확인합니다."""
+    import asyncio
+    monkeypatch.delenv("SEMOGWI_PUBLIC_URL")
+    log = setup / "cloudflared.log"
+    log.write_text("INF Requesting new quick Tunnel on trycloudflare.com...\n"
+                   "quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed\n", encoding="utf-8")
+    monkeypatch.setenv("SEMOGWI_SHARE", "1")
+    monkeypatch.delenv("SEMOGWI_TUNNEL_METRICS", raising=False)  # Windows는 닫힌 포트 응답이 느려 기록 파일만 씀
+    monkeypatch.setenv("SEMOGWI_TUNNEL_LOG", str(log))
+    assert instagram.tunnel_watch_enabled()
+    pinged = []
+
+    async def fake_check(url, *a, **k):
+        pinged.append(url)
+        return True
+
+    monkeypatch.setattr(instagram, "check_tunnel", fake_check)
+
+    async def run():
+        task = asyncio.create_task(instagram.watch_tunnel(interval=0.01))
+        await asyncio.sleep(0.2)
+        with log.open("a", encoding="utf-8") as f:
+            f.write("INF |  https://fresh-tunnel-name.trycloudflare.com  |\n")
+        await asyncio.sleep(0.3)
+        task.cancel()
+
+    asyncio.run(run())
+    out = capsys.readouterr().out
+    assert "status 429" in out and "요청 제한" in out
+    assert "터널 공개 주소: https://fresh-tunnel-name.trycloudflare.com" in out and "/ig-media/ping: ok" in out
+    assert out.count("터널 공개 주소") == 1 and pinged == ["https://fresh-tunnel-name.trycloudflare.com"]
 
 
 def test_public_url_env_wins_over_tunnel_log(setup, monkeypatch):

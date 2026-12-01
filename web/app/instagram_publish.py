@@ -110,10 +110,16 @@ def get(publish_id: str) -> dict | None:
     return public(record) if record else None
 
 
-def _finish(record: dict, *, media_id: str = "", permalink: str = "", error: tuple[str, str] | None = None) -> None:
+def _finish(record: dict, *, media_id: str = "", permalink: str = "", error: tuple[str, str] | None = None,
+            meta: dict | None = None) -> None:
+    """meta: Meta 원본 오류(code·error_subcode·type·fbtrace_id·step 등). 원인 확인용으로 error.meta에 남깁니다."""
+    detail = None
+    if error:
+        detail = {"code": error[0], "message": error[1]}
+        if meta:
+            detail["meta"] = meta
     record.update(done=True, success=error is None, status="failed" if error else "done",
-                  mediaId=media_id or None, permalink=permalink or None,
-                  error={"code": error[0], "message": error[1]} if error else None)
+                  mediaId=media_id or None, permalink=permalink or None, error=detail)
     _write(record)
 
 
@@ -276,6 +282,7 @@ async def _run(record: dict, config: dict, caption: str, files: dict[str, bytes]
         ig = str(config["igUserId"])
         auth = instagram.auth_params(config)
         url = instagram.public_url()
+        record["publicUrl"] = url  # 기록 파일에만 (Meta가 이미지를 가져간 주소 확인용)
         async with httpx.AsyncClient(timeout=instagram.HTTP_TIMEOUT, transport=instagram.transport) as client:
             await _check_public(client, url)
             try:  # 24시간 게시 한도 미리 확인 (확인이 안 되면 그냥 진행)
@@ -313,7 +320,7 @@ async def _run(record: dict, config: dict, caption: str, files: dict[str, bytes]
                 pass  # 게시는 됐음. 주소만 못 받음
         _finish(record, media_id=media_id, permalink=permalink)
     except instagram.InstagramError as exc:
-        _finish(record, error=(exc.code, exc.message))
+        _finish(record, error=(exc.code, exc.message), meta=exc.meta)
     except Exception:  # 예상하지 못한 오류도 기록을 끝내 둡니다 (토큰이 들어갈 수 있는 예외 문장은 쓰지 않음)
         _finish(record, error=("meta_error", "게시 중에 알 수 없는 오류가 났어요. 인스타그램에 올라갔는지 확인한 뒤 다시 시도해 주세요."))
     finally:

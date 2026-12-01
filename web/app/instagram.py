@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -25,6 +26,7 @@ from urllib.parse import urlencode
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger("semogwi.instagram")
 DEFAULT_GRAPH_VERSION = "v24.0"
 REDIRECT_URI = "http://localhost:8000/api/instagram/callback"
 SCOPES = ("instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement", "business_management")
@@ -40,10 +42,11 @@ transport: httpx.AsyncBaseTransport | None = None
 class InstagramError(Exception):
     """화면에 그대로 보여 줄 수 있는 문장과 코드. 토큰·시크릿을 넣지 않습니다."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, meta: dict | None = None):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.meta = meta  # Meta 원본 오류의 code·error_subcode·type·fbtrace_id 등 (토큰 없음)
 
 
 # ---------- 설정 파일 ----------
@@ -144,6 +147,81 @@ async def discover_public_url() -> None:
             learn_public_host(found[-1])
 
 
+TUNNEL_PROBLEM_RE = re.compile(r"(quick tunnel provisioning failed[^\r\n]*|status 429[^\r\n]*|Tunnel not found|"
+                               r"failed to (?:request|connect)[^\r\n]*|no recent network activity)", re.IGNORECASE)
+
+
+def _tunnel_log_tail(size: int = 64 * 1024) -> str:
+    path = os.environ.get("SEMOGWI_TUNNEL_LOG", "").strip()
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - size))
+            return f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def tunnel_watch_enabled() -> bool:
+    """share.bat이 켠 서버(공유 모드 + cloudflared 기록 위치)에서만 감시합니다."""
+    return os.environ.get("SEMOGWI_SHARE") == "1" and bool(
+        os.environ.get("SEMOGWI_TUNNEL_LOG", "").strip() or os.environ.get("SEMOGWI_TUNNEL_METRICS", "").strip())
+
+
+async def check_tunnel(url: str, tries: int = 20, delay: float = 3.0) -> bool:
+    """공개 주소로 /ig-media/ping을 열어 봅니다 (새 터널은 DNS가 퍼질 때까지 몇 초 걸려 여러 번 시도)."""
+    for n in range(tries):
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(f"{url}/ig-media/ping")
+            if response.status_code == 200 and response.text == "ok":
+                return True
+        except httpx.HTTPError:
+            pass
+        if n + 1 < tries:
+            await asyncio.sleep(delay)
+    return False
+
+
+def _say(text: str) -> None:
+    print(f"  [share] {text}", flush=True)
+
+
+async def watch_tunnel(interval: float = 3.0) -> None:
+    """share.bat으로 켠 서버 창에 터널 주소를 바로 보여 줍니다. 주소가 바뀌면(터널을 다시 켜면) 다시 출력하고,
+    cloudflared 기록에 실패(요청 제한 429 등)가 보이면 그 줄을 알려 줍니다."""
+    announced, last_problem, waited, warned = "", "", 0.0, False
+    while True:
+        try:
+            await discover_public_url()
+            url = public_url()
+            if url and url != announced:
+                announced, warned = url, False
+                _say("=" * 60)
+                _say(f"터널 공개 주소: {url}")
+                _say(f"팀원 접속: {url}  (접속 코드 필요)")
+                _say("=" * 60)
+                ok = await check_tunnel(url)
+                _say(f"/ig-media/ping: {'ok — 인스타그램이 이미지를 가져갈 수 있어요' if ok else '응답 없음 — 터널 창을 확인해 주세요'}")
+            elif not url:
+                problems = TUNNEL_PROBLEM_RE.findall(_tunnel_log_tail())
+                if problems and problems[-1] != last_problem:
+                    last_problem = problems[-1]
+                    hint = " (Cloudflare 요청 제한 — 터널 창이 잠시 뒤 자동으로 다시 시도해요)" if "429" in last_problem else ""
+                    _say(f"터널 문제: {last_problem.strip()[:200]}{hint}")
+                waited += interval
+                if waited >= 60 and not warned:
+                    warned = True
+                    _say("1분이 지나도 터널 주소가 없어요. 'semogwi tunnel' 창이나 data\\cloudflared.log를 확인해 주세요.")
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # 감시가 서버를 멈추게 하지 않음
+            log.exception("터널 감시 오류")
+        await asyncio.sleep(interval)
+
+
 def job_reason(job: dict | None) -> str:
     if job is None:
         return "job_not_found"
@@ -228,15 +306,29 @@ RATE_LIMIT_SUBCODES = {2207042}  # 24시간 게시 한도 초과
 TOKEN_ERROR_CODES = {190}
 
 
-def meta_error(data: dict, step: str) -> InstagramError:
+META_ERROR_FIELDS = ("code", "error_subcode", "type", "is_transient", "error_user_title", "fbtrace_id")
+
+
+def meta_details(data: dict, step: str, http_status: int | None = None) -> dict:
+    """원인 확인용으로 남길 Meta 원본 오류 필드 (Meta가 돌려준 값만, 요청·토큰은 넣지 않음)."""
+    error = data.get("error") if isinstance(data.get("error"), dict) else {}
+    details = {"step": step, "httpStatus": http_status}
+    details.update({k: error.get(k) for k in META_ERROR_FIELDS})
+    details["message"] = str(error.get("message") or "")[:300] or None
+    return {k: v for k, v in details.items() if v is not None}
+
+
+def meta_error(data: dict, step: str, http_status: int | None = None) -> InstagramError:
     error = data.get("error") or {}
     message = (error.get("error_user_msg") or error.get("message") or "").strip()[:300]
     suffix = f" (Meta: {message})" if message else ""
+    details = meta_details(data, step, http_status)
+    log.warning("Meta API 오류: %s", json.dumps(details, ensure_ascii=False))
     if error.get("code") in TOKEN_ERROR_CODES:
-        return InstagramError("token_expired", "인스타그램 연결이 만료됐어요. 호스트 컴퓨터에서 계정을 다시 연결해 주세요." + suffix)
+        return InstagramError("token_expired", "인스타그램 연결이 만료됐어요. 호스트 컴퓨터에서 계정을 다시 연결해 주세요." + suffix, details)
     if error.get("code") in RATE_LIMIT_CODES or error.get("error_subcode") in RATE_LIMIT_SUBCODES:
-        return InstagramError("rate_limited", "인스타그램 게시 한도에 걸렸어요. 잠시 뒤에 다시 시도해 주세요." + suffix)
-    return InstagramError("meta_error", f"{step}에 실패했어요." + suffix)
+        return InstagramError("rate_limited", "인스타그램 게시 한도에 걸렸어요. 잠시 뒤에 다시 시도해 주세요." + suffix, details)
+    return InstagramError("meta_error", f"{step}에 실패했어요." + suffix, details)
 
 
 async def _request(client: httpx.AsyncClient, method: str, url: str, params: dict, step: str) -> dict:
@@ -256,7 +348,7 @@ async def _request(client: httpx.AsyncClient, method: str, url: str, params: dic
     if not isinstance(data, dict):
         data = {}
     if response.status_code >= 400 or "error" in data:
-        raise meta_error(data, step)
+        raise meta_error(data, step, response.status_code)
     return data
 
 
