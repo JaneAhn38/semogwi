@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import asyncio
 
-from . import access, claude_cli, cutout, detail_images, jobs, news, research_library, site_policy, templates
+from . import access, claude_cli, cutout, detail_images, instagram_routes, jobs, news, research_library, site_policy, templates
 from .outline import CardEdit
 from .provider import CONTENT_TYPES, DEFAULT_THEME, LEGACY_TYPES, THEMES
 
@@ -845,4 +845,5 @@ async def add_design_request(job_id: str, frame: str, body: DesignRequestBody):
     return _call(jobs.add_design_request, job_id, frame, body.text)
 
 
+app.include_router(instagram_routes.router)  # 인스타그램 연결·게시 (app/instagram_routes.py)
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
