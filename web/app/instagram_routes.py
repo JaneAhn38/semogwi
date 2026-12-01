@@ -1,16 +1,21 @@
-"""인스타그램 API 라우트 (1단계: status / connect / callback). 게시(publish)는 다음 단계.
+"""인스타그램 API 라우트.
 
-- GET /api/instagram/status?jobId=...  계정 연결 상태 (토큰은 보내지 않음)
-- GET /api/instagram/connect           연결 버튼이 팝업으로 엽니다 → Facebook 로그인으로 보냄 (이 컴퓨터에서만)
-- GET /api/instagram/callback          Facebook이 돌려보내는 주소 (http://localhost:8000/api/instagram/callback 고정)
+- GET  /api/instagram/status?jobId=...    계정 연결 상태 (토큰은 보내지 않음)
+- GET  /api/instagram/connect             연결 버튼이 팝업으로 엽니다 → Facebook 로그인으로 보냄 (이 컴퓨터에서만)
+- GET  /api/instagram/callback            Facebook이 돌려보내는 주소 (http://localhost:8000/api/instagram/callback 고정)
+- POST /api/instagram/publish             게시 요청 → 202 {publishId, status: "queued"} (같은 requestId면 200, 처음 기록)
+- GET  /api/instagram/publish/{id}        게시 진행 상태
+- GET  /ig-media/<이름>.jpg               Meta가 내려받는 임시 JPEG (터널에서 접속 코드 없이)
+오류: {"detail": {"code", "message"}}
 """
 
 from html import escape
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from . import access, instagram, jobs
+from . import access, instagram, instagram_publish, jobs
 
 router = APIRouter(prefix="/api/instagram")
 
@@ -36,10 +41,73 @@ def _result_page(ok: bool, message: str, origin: str = "", status_code: int = 20
     return response
 
 
+def _learn_public(request: Request) -> None:
+    """팀원이 터널 주소로 쓰고 있으면 그 주소를 이미지 공개 주소로 기억합니다 (SEMOGWI_PUBLIC_URL이 없을 때)."""
+    host = access.hostname(request.headers.get("host", ""))
+    if access.via_tunnel(request.headers) and access.share_host(host):
+        instagram.learn_public_host(host)
+
+
+def _error(exc: instagram.InstagramError, status_code: int = 400) -> JSONResponse:
+    return JSONResponse({"detail": {"code": exc.code, "message": exc.message}},
+                        status_code=getattr(exc, "http_status", status_code))
+
+
 @router.get("/status")
-async def instagram_status(jobId: str = ""):
+async def instagram_status(request: Request, jobId: str = ""):
+    _learn_public(request)
+    await instagram.discover_public_url()
     job = jobs.load(jobId) if jobId else None
     return instagram.status(job, check_job=bool(jobId))
+
+
+@router.post("/publish")
+async def instagram_publish_start(request: Request):
+    """multipart: jobId, approvalHash, requestId, caption, card-01 ~ card-05 (PNG)."""
+    _learn_public(request)
+    await instagram.discover_public_url()
+    try:
+        form = await request.form(max_files=len(instagram_publish.FRAMES), max_fields=10)
+    except Exception:
+        return _error(instagram_publish.PublishError("bad_request", "게시 요청 형식이 맞지 않아요. 카드는 5장까지 보낼 수 있어요."))
+    text = {k: form.get(k) if isinstance(form.get(k), str) else "" for k in ("jobId", "approvalHash", "requestId", "caption")}
+    files = {}
+    for frame in instagram_publish.FRAMES:
+        upload = form.get(frame)
+        if isinstance(upload, StarletteUploadFile):
+            files[frame] = await upload.read(instagram_publish.MAX_IMAGE_BYTES + 1)
+    try:
+        record, created = instagram_publish.start(text["jobId"].strip(), text["approvalHash"].strip(), text["requestId"].strip(),
+                                                  text["caption"], files)
+    except instagram.InstagramError as exc:
+        return _error(exc)
+    return JSONResponse({"publishId": record["publishId"], "status": record["status"]}, status_code=202 if created else 200)
+
+
+@router.get("/publish/{publish_id}")
+async def instagram_publish_status(publish_id: str):
+    record = instagram_publish.get(publish_id)
+    if record is None:
+        return _error(instagram_publish.PublishError("publish_not_found", "게시 기록을 찾지 못했어요.", 404))
+    return record
+
+
+# Instagram(Meta 서버)이 이미지를 내려받는 주소. 터널에서도 접속 코드 없이 열립니다 (main.py local_only 참고).
+# 이름은 추측할 수 없는 임의 값이고, 게시가 끝나면 파일을 지워 404가 됩니다.
+media_router = APIRouter()
+
+
+@media_router.get("/ig-media/ping")
+async def ig_media_ping():
+    return PlainTextResponse("ok")
+
+
+@media_router.get("/ig-media/{name}")
+async def ig_media(name: str):
+    path = instagram_publish.media_path(name)
+    if path is None:
+        return PlainTextResponse("not found", status_code=404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/connect")

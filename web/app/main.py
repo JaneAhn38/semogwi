@@ -93,7 +93,9 @@ async def local_only(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin and urlparse(origin).netloc != host:
         return JSONResponse({"detail": "다른 사이트에서 보낸 요청은 받지 않아요"}, status_code=403)
-    if not local:
+    # 인스타그램(Meta 서버)이 게시할 이미지를 내려받는 경로만 접속 코드 없이 엽니다 (임의 이름·게시 뒤 삭제, app/instagram_routes.py)
+    ig_media = request.url.path.startswith("/ig-media/") and request.method in ("GET", "HEAD")
+    if not local and not ig_media:
         blocked = await _access_gate(request)
         if blocked is not None:
             return blocked
@@ -846,4 +848,5 @@ async def add_design_request(job_id: str, frame: str, body: DesignRequestBody):
 
 
 app.include_router(instagram_routes.router)  # 인스타그램 연결·게시 (app/instagram_routes.py)
+app.include_router(instagram_routes.media_router)  # /ig-media/ (Meta가 내려받는 임시 JPEG)
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

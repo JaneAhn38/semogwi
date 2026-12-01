@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -95,9 +96,52 @@ def _expires(config: dict) -> datetime | None:
         return None
 
 
+_learned_public_url = ""
+
+
 def public_url() -> str:
-    """Instagram이 이미지를 내려받을 공개 주소 (Cloudflare Tunnel). 게시 단계에서 씁니다."""
-    return os.environ.get("SEMOGWI_PUBLIC_URL", "").strip().rstrip("/")
+    """Instagram이 이미지를 내려받을 공개 주소 (Cloudflare Tunnel, https만).
+    SEMOGWI_PUBLIC_URL이 있으면 그 값, 없으면 터널로 들어온 인스타그램 API 요청의 주소를 기억해 씁니다."""
+    value = os.environ.get("SEMOGWI_PUBLIC_URL", "").strip().rstrip("/") or _learned_public_url
+    return value if value.startswith("https://") else ""
+
+
+def learn_public_host(host: str) -> None:
+    """터널(허용한 공개 주소)로 들어온 요청의 주소를 기억합니다. 확인은 부르는 쪽(access.share_host)이 합니다."""
+    global _learned_public_url
+    _learned_public_url = f"https://{host}"
+
+
+QUICK_TUNNEL_RE = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)\b")
+
+
+async def discover_public_url() -> None:
+    """share.bat이 켠 cloudflared의 공개 주소를 찾아 기억합니다 (SEMOGWI_PUBLIC_URL이 없을 때).
+    1) cloudflared 상태 주소(SEMOGWI_TUNNEL_METRICS)의 /quicktunnel  2) cloudflared 기록 파일(SEMOGWI_TUNNEL_LOG)의 마지막 주소.
+    share.bat이 두 값을 정합니다. 없으면 아무것도 하지 않습니다."""
+    if os.environ.get("SEMOGWI_PUBLIC_URL", "").strip():
+        return
+    metrics = os.environ.get("SEMOGWI_TUNNEL_METRICS", "").strip()
+    if metrics:
+        try:
+            async with httpx.AsyncClient(timeout=1.0) as client:
+                host = str((await client.get(f"http://{metrics}/quicktunnel")).json().get("hostname") or "")
+            if QUICK_TUNNEL_RE.fullmatch(f"https://{host}"):
+                learn_public_host(host)
+                return
+        except (httpx.HTTPError, ValueError, AttributeError):
+            pass
+    log = os.environ.get("SEMOGWI_TUNNEL_LOG", "").strip()
+    if log:
+        try:
+            with open(log, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 256 * 1024))
+                found = QUICK_TUNNEL_RE.findall(f.read().decode("utf-8", errors="replace"))
+        except OSError:
+            found = []
+        if found:
+            learn_public_host(found[-1])
 
 
 def job_reason(job: dict | None) -> str:
@@ -179,20 +223,52 @@ def _proof(token: str, secret: str) -> str:
     return hmac.new(secret.encode(), token.encode(), hashlib.sha256).hexdigest()
 
 
-async def _get(client: httpx.AsyncClient, url: str, params: dict, step: str) -> dict:
-    """GET 요청. 실패하면 Meta가 준 오류 문장만 꺼냅니다 (요청 주소에 토큰이 있어 예외 문장을 그대로 쓰지 않음)."""
+RATE_LIMIT_CODES = {4, 17, 32, 613}
+RATE_LIMIT_SUBCODES = {2207042}  # 24시간 게시 한도 초과
+TOKEN_ERROR_CODES = {190}
+
+
+def meta_error(data: dict, step: str) -> InstagramError:
+    error = data.get("error") or {}
+    message = (error.get("error_user_msg") or error.get("message") or "").strip()[:300]
+    suffix = f" (Meta: {message})" if message else ""
+    if error.get("code") in TOKEN_ERROR_CODES:
+        return InstagramError("token_expired", "인스타그램 연결이 만료됐어요. 호스트 컴퓨터에서 계정을 다시 연결해 주세요." + suffix)
+    if error.get("code") in RATE_LIMIT_CODES or error.get("error_subcode") in RATE_LIMIT_SUBCODES:
+        return InstagramError("rate_limited", "인스타그램 게시 한도에 걸렸어요. 잠시 뒤에 다시 시도해 주세요." + suffix)
+    return InstagramError("meta_error", f"{step}에 실패했어요." + suffix)
+
+
+async def _request(client: httpx.AsyncClient, method: str, url: str, params: dict, step: str) -> dict:
+    """Meta에 요청합니다. 실패하면 Meta가 준 오류 문장만 꺼냅니다 (요청에 토큰이 있어 예외 문장을 그대로 쓰지 않음).
+    POST는 토큰을 주소가 아니라 본문(form)으로 보냅니다."""
     try:
-        response = await client.get(url, params=params)
+        if method == "POST":
+            response = await client.post(url, data=params)
+        else:
+            response = await client.get(url, params=params)
     except httpx.HTTPError:
         raise InstagramError("meta_unreachable", f"{step} 중에 Meta 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.")
     try:
         data = response.json()
     except ValueError:
         data = {}
+    if not isinstance(data, dict):
+        data = {}
     if response.status_code >= 400 or "error" in data:
-        message = ((data.get("error") or {}).get("message") or "").strip()[:300]
-        raise InstagramError("meta_error", f"{step}에 실패했어요." + (f" (Meta: {message})" if message else ""))
+        raise meta_error(data, step)
     return data
+
+
+async def _get(client: httpx.AsyncClient, url: str, params: dict, step: str) -> dict:
+    return await _request(client, "GET", url, params, step)
+
+
+def auth_params(config: dict) -> dict:
+    """게시 요청에 붙이는 토큰 + appsecret_proof (서버 안에서만 씀)."""
+    token = str(config.get("accessToken") or "")
+    _, secret = _app_keys(config)
+    return {"access_token": token, "appsecret_proof": _proof(token, secret)}
 
 
 async def connect_with_code(code: str, now: datetime | None = None) -> dict:
