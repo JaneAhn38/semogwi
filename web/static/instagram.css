@@ -75,3 +75,4 @@
   .ig-head, .ig-body { padding-left: 14px; padding-right: 14px; }
   .ig-previews { grid-template-columns: repeat(5, 120px); }
 }
+.ig-status a { color: inherit; font-weight: 700; word-break: break-all; }

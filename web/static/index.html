@@ -11,7 +11,7 @@
   <!-- 카드 글꼴(Jua, Gowun Dodum)은 로컬 파일이라 인터넷 없이도 그려집니다. 나머지는 예전 AI 디자인 작업용 -->
   <link rel="stylesheet" href="/fonts/fonts.css?v=11">
   <link rel="stylesheet" href="/styles.css?v=29">
-<link rel="stylesheet" href="/instagram.css?v=2">
+<link rel="stylesheet" href="/instagram.css?v=3">
 </head>
 <body>
   <header class="site-header">
@@ -370,6 +370,8 @@
   <script src="/app.js?v=36"></script>
 <script src="/news-library.js?v=1"></script>
 <!-- 인스타그램 게시 화면 (app.js의 SemogwiCards를 씀). 실제 게시는 SemogwiInstagramApi 어댑터가 맡고, 지금은 Mock -->
-<script src="/instagram.js?v=3"></script>
+<!-- 실제 인스타그램 API 어댑터 (서버 app/instagram_routes.py). 데모 작업은 instagram.js가 Mock을 씀 -->
+<script src="/instagram-live.js?v=1"></script>
+<script src="/instagram.js?v=4"></script>
 </body>
 </html>

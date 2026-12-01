@@ -155,3 +155,14 @@ def test_kept_apart_from_character_research_library(client):
     assert client.get("/api/research-library", params={"topic": POPUP["title"], "contentType": "news"}).json()["versions"] == []
     for bad in ("../../etc", "x" * 32, "0" * 31):
         assert client.patch(f"/api/news-library/{bad}", json={"name": "a"}).status_code in (404, 405)
+
+
+def test_new_save_uses_one_timestamp_even_if_the_clock_ticks(client, monkeypatch):
+    """이미지를 복사하는 사이 초가 넘어가도 새 자료의 처음 저장 시각과 수정 시각이 같아야 합니다 (예전: 가끔 1초 차이)."""
+    ticks = iter(f"2026-12-01T15:00:{n:02d}" for n in range(60))
+    monkeypatch.setattr(news_library, "_now", lambda: next(ticks))  # 부를 때마다 1초씩 흐름
+    job_id = draft(client, POPUP, cover=True, extra=True)
+    item = client.post(f"/api/jobs/{job_id}/news-library", json={"name": "시각 확인"}).json()["item"]
+    assert item["createdAt"] == item["updatedAt"] == "2026-12-01T15:00:00"
+    after = client.put(f"/api/jobs/{job_id}/news-library/{item['id']}").json()["item"]  # 덮어쓰기는 새 수정 시각
+    assert after["createdAt"] == item["createdAt"] and after["updatedAt"] > item["updatedAt"]

@@ -15,8 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import asyncio
+from contextlib import asynccontextmanager
 
-from . import access, claude_cli, cutout, detail_images, jobs, news, research_library, site_policy, templates
+from . import access, claude_cli, cutout, detail_images, instagram, instagram_routes, jobs, news, research_library, site_policy, templates
 from .news_library_api import router as news_library_router  # 귀여운 소식 설정 자료 보관함 (라우트는 news_library_api.py)
 from .instagram_caption_api import router as instagram_caption_router  # 인스타그램 게시글 본문·해시태그 생성 (instagram_caption_api.py)
 from .outline import CardEdit
@@ -39,7 +40,18 @@ CSP = (
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 )
 
-app = FastAPI(title="세모귀 웹", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app):
+    # share.bat으로 켰을 때만: 터널 주소가 생기면(바뀌면) 서버 창에 바로 출력
+    watcher = asyncio.create_task(instagram.watch_tunnel()) if instagram.tunnel_watch_enabled() else None
+    try:
+        yield
+    finally:
+        if watcher:
+            watcher.cancel()
+
+
+app = FastAPI(title="세모귀 웹", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 access.announce()
 
 
@@ -95,7 +107,9 @@ async def local_only(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin and urlparse(origin).netloc != host:
         return JSONResponse({"detail": "다른 사이트에서 보낸 요청은 받지 않아요"}, status_code=403)
-    if not local:
+    # 인스타그램(Meta 서버)이 게시할 이미지를 내려받는 경로만 접속 코드 없이 엽니다 (임의 이름·게시 뒤 삭제, app/instagram_routes.py)
+    ig_media = request.url.path.startswith("/ig-media/") and request.method in ("GET", "HEAD")
+    if not local and not ig_media:
         blocked = await _access_gate(request)
         if blocked is not None:
             return blocked
@@ -852,4 +866,6 @@ async def add_design_request(job_id: str, frame: str, body: DesignRequestBody):
 
 app.include_router(news_library_router)  # 정적 파일 mount("/")보다 먼저 (뒤에 두면 경로가 가려짐)
 app.include_router(instagram_caption_router)
+app.include_router(instagram_routes.router)  # 인스타그램 연결·게시 (app/instagram_routes.py)
+app.include_router(instagram_routes.media_router)  # /ig-media/ (Meta가 내려받는 임시 JPEG)
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

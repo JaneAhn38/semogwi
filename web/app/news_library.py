@@ -124,14 +124,16 @@ def _snapshot(job: dict, folder: Path) -> tuple[dict, list[dict], dict]:
     return setting, images, links
 
 
-def _build(job: dict, record: dict, target: Path) -> dict:
-    """임시 폴더에 새 내용을 만든 뒤 target으로 바꿉니다 (덮어쓰기 중 실패해도 예전 자료가 남게)."""
+def _build(job: dict, record: dict, target: Path, now: str | None = None) -> dict:
+    """임시 폴더에 새 내용을 만든 뒤 target으로 바꿉니다 (덮어쓰기 중 실패해도 예전 자료가 남게).
+
+    now: 새로 저장할 때 처음 저장 시각과 같은 값 (이미지를 복사하는 사이 초가 넘어가도 createdAt = updatedAt)."""
     DIR.mkdir(parents=True, exist_ok=True)
     tmp = DIR / f".tmp-{uuid.uuid4().hex}"
     tmp.mkdir()
     try:
         setting, images, links = _snapshot(job, tmp)
-        record.update(setting=setting, images=images, links=links, updatedAt=_now())
+        record.update(setting=setting, images=images, links=links, updatedAt=now or _now())
         _write_record(tmp, record)
         old = None
         if target.exists():
@@ -156,7 +158,7 @@ def save_new(job: dict, name: str = "") -> dict:
     save_id = uuid.uuid4().hex
     now = _now()
     record = {"format": FORMAT, "version": VERSION, "id": save_id, "name": clean_name(name) or _default_name(job), "createdAt": now, "jobId": job["id"]}
-    return _summary(_build(job, record, DIR / save_id))
+    return _summary(_build(job, record, DIR / save_id, now))
 
 
 def overwrite(save_id: str, job: dict) -> dict:
