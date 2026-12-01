@@ -1,7 +1,7 @@
 // 인스타그램 게시 화면 (모달). 카드뉴스 제작·최종 승인이 끝난 작업에서만 엽니다.
 // - 카드 이미지는 app.js의 window.SemogwiCards에서 받습니다 (다운로드 PNG와 같은 최종 이미지).
-// - 실제 계정 연결·게시는 window.SemogwiInstagramApi(어댑터)가 맡습니다. 지금은 Mock 어댑터만 있어 실제로 게시되지 않습니다.
-//   실제 API(feature/instagram-api)는 같은 모양의 어댑터를 mode: "live"로 바꿔 끼우면 됩니다 (아래 '어댑터 약속' 참고).
+// - 실제 계정 연결·게시는 window.SemogwiInstagramApi(실제 API 어댑터, instagram-live.js)가 맡습니다 (2026-12-01).
+//   데모 작업은 실제로 게시할 수 없어 늘 Mock 어댑터를 씁니다. 실제 작업은 live 어댑터만 쓰고, 실패해도 Mock으로 바꾸지 않습니다.
 // - 토큰·API 키는 이 파일에 두지 않고 브라우저에도 저장하지 않습니다. 브라우저에 저장하는 것은 작업별 본문·해시태그 초안과
 //   게시 요청 기록(requestId·승인 해시·보낸 본문·상태, 중복 게시 방지용)뿐입니다.
 "use strict";
@@ -75,7 +75,8 @@
       return { ok: true, publishId, status: "published", message: "모의 게시 흐름을 끝까지 확인했어요." };
     },
   });
-  const api = () => window.SemogwiInstagramApi || MockInstagramApi;
+  // 데모 작업 = Mock, 실제 작업 = live (live 어댑터가 없으면 Mock: 실제로 게시되지 않음)
+  const api = () => (current && current.demo ? MockInstagramApi : window.SemogwiInstagramApi || MockInstagramApi);
   const isLive = () => api().mode === "live";
 
   // ---------- 작은 도우미 ----------
@@ -306,15 +307,21 @@
       ui.account.textContent = `연결 상태를 확인하지 못했어요: ${error.message}`;
     }
     ui.connected = Boolean(state.connected);
+    ui.liveState = live ? state : null;
     if (live) {
-      ui.account.textContent = state.connected ? `연결된 계정: @${state.username}` : "인스타그램 계정이 연결되지 않았어요.";
+      // 실제 API: 연결 상태와, 게시할 수 없으면 그 원인(Meta 설정 없음·연결 만료·터널 없음 등)을 함께 보여 줍니다
+      ui.account.textContent = state.connected
+        ? `연결된 계정: @${state.username}${state.message ? ` · ${state.message}` : ""}`
+        : state.message || "인스타그램 계정이 연결되지 않았어요.";
       ui.connect.textContent = state.connected ? "다른 계정으로 연결" : "인스타그램 계정 연결";
+      ui.connect.title = state.connectNote || "";
     } else {
       // Mock: 실제 계정 연결로 보이지 않게 '모의'를 분명히 적습니다
-      ui.account.textContent = state.connected ? `모의 계정에 연결됨 (@${state.username}) · 실제 인스타그램 계정이 아니에요` : "실제 인스타그램 API가 아직 연결되지 않았어요.";
+      const why = current.demo ? "데모 작업이라 실제 계정 대신 모의 계정으로 흐름만 확인해요." : "실제 인스타그램 API가 아직 연결되지 않았어요.";
+      ui.account.textContent = state.connected ? `모의 계정에 연결됨 (@${state.username}) · 실제 인스타그램 계정이 아니에요` : why;
       ui.connect.textContent = state.connected ? "모의 연결됨" : "모의 계정 연결 (테스트)";
     }
-    ui.connect.disabled = busy || (!live && ui.connected);
+    ui.connect.disabled = busy || (!live && ui.connected) || (live && !state.canConnect);
     syncPending();
     updatePublish();
   }
@@ -326,8 +333,11 @@
     const lengthOk = fullCaption(ui.caption.value, ui.hashtags.value).length <= CAPTION_MAX;
     const hasText = Boolean(ui.caption.value.trim());
     let reason = "";
-    if (!live) reason = "실제 인스타그램 API가 연결되기 전이라 실제로 게시할 수 없어요. 아래 모의 게시로 흐름만 확인할 수 있어요.";
+    if (!live) reason = current.demo ? "데모 카드는 실제로 게시할 수 없어요. 아래 모의 게시로 흐름만 확인할 수 있어요."
+      : "실제 인스타그램 API가 연결되기 전이라 실제로 게시할 수 없어요. 아래 모의 게시로 흐름만 확인할 수 있어요.";
     else if (current.demo) reason = "데모 카드는 게시할 수 없어요. 실제 AI 모드로 만든 카드뉴스를 게시해 주세요.";
+    else if (!ui.liveState) reason = "인스타그램 연결 상태를 확인하고 있어요.";
+    else if (!ui.liveState.canPublish) reason = ui.liveState.message || "지금은 게시할 수 없어요.";
     else if (!ui.connected) reason = "먼저 인스타그램 계정을 연결해 주세요.";
     else if (!hasText) reason = "게시글 본문을 적어 주세요.";
     else if (!tagsOk || !lengthOk) reason = "글자 수나 해시태그 수를 줄여 주세요.";
@@ -365,7 +375,10 @@
   function setStatus(kind, title, lines = []) {
     ui.status.hidden = false;
     ui.status.className = `ig-status is-${kind}`;
-    ui.status.replaceChildren(el("b", { textContent: title }), ...(lines.length ? [el("ul", {}, ...lines.map((t) => el("li", { textContent: t })))] : []));
+    const item = (t) => (t && typeof t === "object" && t.href
+      ? el("li", {}, `${t.label || ""}`, el("a", { href: t.href, target: "_blank", rel: "noopener noreferrer", textContent: t.text || t.href }))
+      : el("li", { textContent: t }));
+    ui.status.replaceChildren(el("b", { textContent: title }), ...(lines.length ? [el("ul", {}, ...lines.map(item))] : []));
   }
 
   async function connect() {
@@ -528,8 +541,9 @@
         setStatus("mock", "모의 게시 완료 · 실제 인스타그램에는 올라가지 않았어요",
           [...lines, result.message, `모의 게시 id: ${result.publishId || "-"}`, `요청 ID: ${record.requestId}`].filter(Boolean));
       } else {
+        const link = /^https:\/\/(www\.)?instagram\.com\//.test(result.url || "") ? { label: "게시물: ", href: result.url, text: result.url } : "";
         setStatus("success", result.reused ? "이미 게시된 요청이에요 · 새로 게시하지 않았어요" : "인스타그램에 게시했어요",
-          [...lines, result.url ? `게시물: ${result.url}` : "", `게시 id: ${result.publishId || "-"}`].filter(Boolean));
+          [...lines, result.message, link, `게시 id: ${result.publishId || "-"}`].filter(Boolean));
       }
     } else if (result.kind === "processing") {
       saveRecord({ ...record, status: "processing", publishId: result.publishId });

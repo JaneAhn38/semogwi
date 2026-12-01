@@ -115,7 +115,9 @@ def _finish(record: dict, *, media_id: str = "", permalink: str = "", error: tup
     """meta: Meta 원본 오류(code·error_subcode·type·fbtrace_id·step 등). 원인 확인용으로 error.meta에 남깁니다."""
     detail = None
     if error:
-        detail = {"code": error[0], "message": error[1]}
+        # stage: 실패한 단계 (queued·converting·uploading·publishing). publishing이면 실제 게시 요청을 보낸 뒤라
+        # 올라갔을 수 있어, 화면이 실패로 지우지 않고 '결과 모름'으로 다룹니다 (static/instagram-live.js)
+        detail = {"code": error[0], "message": error[1], "stage": record.get("status")}
         if meta:
             detail["meta"] = meta
     record.update(done=True, success=error is None, status="failed" if error else "done",
