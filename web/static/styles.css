@@ -606,3 +606,9 @@ body.format-template .legacy-only, body:not(.format-template) .template-only { d
   .news-row > .news-input:not(:first-of-type) { grid-column: 2; }
   .news-row.is-pair { grid-template-columns: 18px minmax(0, 1fr); }
 }
+
+/* ---------- 캐릭터 소개 사진 칸: 배경 제거 모델 선택 (app.js slotCutoutModel) ---------- */
+.slot-bg-group { display: grid; gap: 6px; }
+.slot-cutout { display: grid; gap: 6px; padding: 8px 10px; background: var(--paper, #fff8f0); border: 1px dashed var(--pink-soft, #fbe3ea); border-radius: 12px; }
+.slot-cutout-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.slot-cutout-row select { flex: 1 1 160px; min-width: 0; }

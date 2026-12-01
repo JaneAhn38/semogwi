@@ -129,6 +129,7 @@ class AssetPatch(Strict):
     rights: str | None = None
     source: str | None = None
     useVariant: Literal["original", "cutout"] | None = None
+    cutoutModel: Literal["auto", "bria-rmbg"] | None = None  # 사진 칸(캐릭터 소개)에서 고르는 배경 제거 모델: 자동 / 고품질
 
 
 class CutoutBody(Strict):
@@ -181,6 +182,8 @@ class MaterialBody(Strict):
 
 class FriendPickBody(Strict):
     names: list[str] = Field(min_length=1, max_length=4)  # 고른 순서 = 카드 순서 (2~4명, 이름 8자 이내는 서버가 검사)
+
+
 
 
 class RedesignBody(Strict):
@@ -694,7 +697,7 @@ async def update_asset(job_id: str, asset_id: str, body: AssetPatch):
     if body.rights is not None and body.rights not in RIGHTS:
         raise HTTPException(400, "사용 권한 값이 올바르지 않아요")
     source = None if body.source is None else body.source[:SOURCE_MAX]
-    return _call(jobs.update_asset, job_id, asset_id, body.rights, source, body.useVariant)
+    return _call(jobs.update_asset, job_id, asset_id, body.rights, source, body.useVariant, body.cutoutModel)
 
 
 @app.delete("/api/jobs/{job_id}/assets/{asset_id}")

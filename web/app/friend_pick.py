@@ -10,8 +10,16 @@ job["friendPick"] = {
     recommendedAt, chosenAt, error,                   # error: 추천이 실패해 조사 자료의 친구로 대신 보여 줄 때의 안내
 }
 조사 자료에도 research["friendCandidates"]로 후보를 남겨, '저장된 자료 사용'에서 다시 추천하지 않고 씁니다.
+
+크루별 사진 연결 (2026-12-01): 크루 사진은 구성안의 card-04 사진 칸에서 넣고, 넣은 사진을 크루 id로도 기록합니다.
+    job["crewImages"] = {crewId: {assetId, name, origin, updatedAt}}  # None이면 아직 기록 전 (처음 고를 때, 예전 작업은 다시 고를 때 시작)
+    origin: card(구성안의 크루 사진 칸에서 넣음)
+crewId는 이름에서 만듭니다(crew_id). 순서를 바꾸거나 뺐다가 다시 골라도 같은 캐릭터면 같은 id라 사진이 그 캐릭터를 따라갑니다.
+사진 한 장은 크루 한 명에게만 이어집니다 (이름을 고치면 사진 기록도 새 이름으로 옮겨 가고, 두 캐릭터에 겹쳐 이어지지 않음).
 """
 
+import hashlib
+import unicodedata
 from datetime import datetime
 
 from . import research as research_items
@@ -60,6 +68,16 @@ def chosen(job: dict) -> list[str]:
     return list((job.get("friendPick") or {}).get("chosen") or [])
 
 
+def crew_key(name) -> str:
+    """같은 캐릭터인지 가르는 이름 (전각·반각, 띄어쓰기, 영문 대소문자만 맞춥니다. 글자는 지우지 않습니다)."""
+    return "".join(unicodedata.normalize("NFKC", clean_name(name)).split()).casefold()
+
+
+def crew_id(name) -> str:
+    """크루 사진을 잇는 id. 이름이 같으면(crew_key) 같은 id, 다르면 다른 id (sha256 앞 16자리)."""
+    return "crew-" + hashlib.sha256(crew_key(name).encode("utf-8")).hexdigest()[:16]
+
+
 def check_names(names: list) -> list[str]:
     """고른 친구 이름 검사. 문제가 있으면 ValueError (화면에 그대로 보여 줄 문장)."""
     result = []
@@ -69,7 +87,7 @@ def check_names(names: list) -> list[str]:
             continue
         if len(name) > NAME_MAX:
             raise ValueError(f"크루 이름은 {NAME_MAX}자 이내로 적어 주세요: {name}")
-        if any(same_character(name, n) for n in result):
+        if any(same_character(name, n) or crew_key(name) == crew_key(n) for n in result):
             raise ValueError(f"같은 캐릭터를 두 번 골랐어요: {name}")
         result.append(name)
     if not MIN_PICK <= len(result) <= MAX_PICK:
@@ -147,6 +165,33 @@ def saved_candidates(research: dict | None) -> list[dict] | None:
 def choose(job: dict, names: list[str]) -> None:
     pick = job.setdefault("friendPick", {"candidates": [], "chosen": None})
     pick.update(chosen=names, chosenAt=_now())
+
+
+# ---------- 크루별 사진 연결 ----------
+def tracking(job: dict) -> bool:
+    """크루 사진을 id로 잇는 작업인지 (crewImages가 있음)."""
+    return isinstance(job.get("crewImages"), dict)
+
+
+def crew_image(job: dict, name: str) -> dict | None:
+    return (job.get("crewImages") or {}).get(crew_id(name))
+
+
+def set_crew_image(job: dict, name: str, asset_id: str | None, origin: str) -> bool:
+    """크루 사진 기록을 바꿉니다. 같은 사진이 다른 크루에 이어져 있었으면 그 기록은 지웁니다 (한 사진 = 한 크루). 바뀌었으면 True."""
+    if not tracking(job):
+        job["crewImages"] = {}
+    images = job["crewImages"]
+    key = crew_id(name)
+    current = images.get(key)
+    if not asset_id:
+        return images.pop(key, None) is not None
+    if current and current.get("assetId") == asset_id:
+        return False
+    for other in [k for k, r in images.items() if k != key and r.get("assetId") == asset_id]:
+        images.pop(other)
+    images[key] = {"assetId": asset_id, "name": name, "origin": origin, "updatedAt": _now()}
+    return True
 
 
 def _researched(research: dict) -> dict[str, dict]:
