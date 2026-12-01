@@ -37,7 +37,7 @@ def test_template_switches_between_teaser_and_open_call():
     # 디자인 요소(상자·원·마스코트·팔로우 문구)는 두 카드에 공통
     common = [e for e in tpl["elements"] if not e.get("if")]
     assert {e["type"] for e in common} >= {"header", "rect", "line", "circle", "asset", "footer"}
-    assert "팔로우하면 다음 친구를 제일 먼저 만나요!" in {e.get("text") for e in common}
+    assert "팔로우하면 다음 친구를 제일 먼저 만나요!" in {it.get("text") for e in common if e["type"] == "lines" for it in e["items"]}
     assert templates.condition_met(tpl, {"next_name": ""}, "!next_name") and not templates.condition_met(tpl, {"next_name": "라이츄"}, "!next_name")
     # 다음 캐릭터 이미지: 이름이 있을 때만, 사용자만 넣는 자리
     slot = tpl["images"][0]

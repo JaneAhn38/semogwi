@@ -107,9 +107,8 @@
     {"type": "text", "text": "같이 골라요", "box": {"x": 116, "y": 756, "w": 600, "h": 46}, "font": "display", "size": 32, "color": "accent", "align": "left", "valign": "middle", "maxLines": 1, "if": "!next_name"},
     {"type": "text", "field": "teaser", "fallback": "다음 편에서 또 다른 귀여운 친구를 소개할게요", "box": {"x": 116, "y": 812, "w": 860, "h": 62}, "font": "body", "size": 29, "minSize": 22, "lineHeight": 1.3, "color": "white", "align": "left", "valign": "middle", "maxLines": 2, "if": "next_name"},
     {"type": "text", "box": {"x": 116, "y": 812, "w": 860, "h": 62}, "font": "body", "size": 29, "minSize": 22, "lineHeight": 1.3, "color": "white", "align": "left", "valign": "middle", "maxLines": 2, "text": "궁금한 친구와 그 이유를 댓글로 남겨 주세요", "if": "!next_name"},
-    {"type": "asset", "src": "mascot", "box": {"x": 437, "y": 915, "w": 206, "h": 185}},
-    {"type": "text", "text": "팔로우하면 다음 친구를 제일 먼저 만나요!", "box": {"x": 72, "y": 1104, "w": 936, "h": 58}, "font": "display", "size": 42, "color": "ink", "align": "center", "valign": "middle", "maxLines": 1},
-    {"type": "text", "text": "저장해 두고 다음 편도 기다려 주세요", "box": {"x": 90, "y": 1172, "w": 900, "h": 40}, "font": "body", "size": 26, "color": "inkSoft", "align": "center", "valign": "middle", "maxLines": 1},
+    {"type": "asset", "src": "mascot", "box": {"x": 446, "y": 893, "w": 188, "h": 169}},
+    {"type": "lines", "x": 72, "y": 1063, "w": 936, "lineGap": 6, "items": [{"text": "팔로우하면 다음 친구를 제일 먼저 만나요!", "font": "display", "size": 42, "color": "ink"}, {"text": "@semogwi_613", "icon": "instagram", "iconFill": "white", "font": "display", "size": 32, "color": "ink", "pill": {"fill": "accent", "h": 62, "padX": 28}}, {"text": "저장해 두고 다음 편도 기다려 주세요", "font": "body", "size": 26, "color": "inkSoft"}]},
     {"type": "footer", "left": "세모귀 팔로우하고 소식 받기"}
   ],
   "sample": {

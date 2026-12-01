@@ -683,12 +683,14 @@ def test_closing_page_layout():
     assert [(i["icon"], i["field"]) for i in visit["items"]] == [("calendar", "period"), ("pin", "place")] and visit["value"]["maxLines"] == 2
     assert share["kind"] == "tiles" and share["fill"] == "#FFE7EE" and share["title"]["text"] == "귀여운 순간을 놓치지 마세요!"
     assert [(i["icon"], i["title"], i["detail"]) for i in share["items"]] == [("bookmark", "저장하기", "방문 전에 다시 보기"), ("share", "공유하기", "함께 갈 친구에게")]
-    assert [i.get("text") or i.get("field") for i in brand["items"]] == ["세상의 모든 귀여운 것들", "세모귀", "channel", "promo"]
-    assert brand["items"][2]["icon"] == "instagram"
+    # 인스타그램 아이디는 저장된 계정명 칸과 관계없이 고정 브랜드 정보 (2026-12-01: @semogwi → @semogwi_613)
+    assert [i.get("text") or i.get("field") for i in brand["items"]] == ["세상의 모든 귀여운 것들", "세모귀", "@semogwi_613", "promo"]
+    assert brand["items"][2]["icon"] == "instagram" and "field" not in brand["items"][2] and brand["items"][2]["pill"]["fill"] == "accent"
     assert tpl["images"] == [] and not any(el["type"] in ("image", "circle") for el in els)  # 캐릭터 그림 없음
     assert any(el["type"] == "rect" and el["box"]["y"] == 1166 for el in els) and any(el.get("text") == news.DISCLAIMER for el in els)
-    # 편집 화면: 카드 제목·운영 기간·장소·계정명·마무리 홍보 문구만 (고정 안내 문구는 칸 없음)
-    assert [f["key"] for f in tpl["fields"] if not f.get("hidden")] == ["period", "place", "channel", "label_heading", "promo"]
+    # 편집 화면: 카드 제목·운영 기간·장소·마무리 홍보 문구만 (계정명은 고정 브랜드 정보라 칸을 숨김, 예전 작업의 값은 남음)
+    assert [f["key"] for f in tpl["fields"] if not f.get("hidden")] == ["period", "place", "label_heading", "promo"]
+    assert news.DEFAULT_CHANNEL == "@semogwi_613"
 
 
 def test_closing_page_values_edit_and_old_cards(client):

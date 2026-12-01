@@ -1046,29 +1046,73 @@ const SemogwiRenderer = (() => {
     return { panel: p, rows, gap, h: rows.reduce((s, r) => s + r.h, 0) + gap * (rows.length - 1) };
   }
 
+  // 실제로 그려지는 글자의 외곽 (textBaseline middle 기준: 위로 asc, 아래로 desc, 왼쪽으로 left, 오른쪽으로 right)
+  function inkOf(ctx, tpl, font, size, text) {
+    setFont(ctx, tpl, font, size);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const m = ctx.measureText(text);
+    return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent, left: m.actualBoundingBoxLeft, right: m.actualBoundingBoxRight };
+  }
+
+  // 브랜드 아이디 캡슐 (예: 인스타그램 아이콘 + @semogwi_613). 캐릭터 소개·귀여운 소식 5장이 같은 규격으로 씁니다.
+  // 캡슐 크기는 아이콘 + 간격 + 실제 글자 폭 + 좌우 여백(padX)으로 정하고, 아이콘과 글자는 실제 외곽 기준으로 캡슐의 가로·세로 가운데에 둡니다.
+  const PILL_ICON_GAP = 12;
+  function drawBrandPill(ctx, tpl, it, text, baseSize, cx, top, h, maxW) {
+    const iconR = h * 0.24;
+    const padX = it.pill.padX;
+    let size = baseSize;
+    let ink = inkOf(ctx, tpl, it.font, size, text);
+    const width = (k) => (it.icon ? iconR * 2 + PILL_ICON_GAP : 0) + k.left + k.right + padX * 2;
+    while (width(ink) > maxW && size > Math.round(baseSize * 0.7)) ink = inkOf(ctx, tpl, it.font, --size, text);
+    const w = Math.min(maxW, width(ink));
+    const x = cx - w / 2;
+    const midY = top + h / 2;
+    paint(ctx, tpl, { type: "rect", box: { x, y: top, w, h }, radius: h / 2, fill: it.pill.fill, stroke: it.pill.stroke, lineWidth: it.pill.lineWidth });
+    let textX = x + padX;
+    if (it.icon) {
+      drawIcon(ctx, tpl, it.icon, x + padX + iconR, midY, iconR, { fill: it.iconFill || "white" });
+      textX += iconR * 2 + PILL_ICON_GAP;
+    }
+    setFont(ctx, tpl, it.font, size);
+    ctx.fillStyle = tplColor(tpl, it.color || "ink");
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    // 글자 외곽의 세로 가운데 = 캡슐 세로 가운데 (기준선 middle은 글꼴마다 실제 글자와 어긋나서 외곽으로 맞춥니다)
+    ctx.fillText(text, textX + ink.left, midY + (ink.asc - ink.desc) / 2);
+    return width(ink) > maxW;
+  }
+
   function drawTextLines(ctx, tpl, el, m, top, overflow) {
+    // 줄 위치는 예전 그대로 위에서부터 쌓고, 캡슐 줄은 바로 위·아래 글줄의 '실제 글자 외곽' 사이 정가운데로 옮깁니다
+    // (캡슐 위 여백 = 캡슐 아래 여백. 글꼴 기준선이 아니라 그려진 글자 기준)
+    const tops = [];
     let y = top;
     for (const r of m.rows) {
-      const it = r.it;
-      if (it.pill) {
-        // 아이콘 + 글자를 알약 안 가운데에 (예: 인스타그램 아이콘 + @semogwi)
-        const iconR = r.h * 0.24;
-        setFont(ctx, tpl, it.font, r.size);
-        const maxW = el.w - 80;
-        let size = r.size;
-        while (ctx.measureText(r.text).width + iconR * 2 + 12 + it.pill.padX * 2 > maxW && size > Math.round(r.size * 0.7)) setFont(ctx, tpl, it.font, --size);
-        const textW = ctx.measureText(r.text).width;
-        const w = Math.min(maxW, textW + iconR * 2 + 12 + it.pill.padX * 2);
-        const x = el.x + (el.w - w) / 2;
-        paint(ctx, tpl, { type: "rect", box: { x, y, w, h: r.h }, radius: r.h / 2, fill: it.pill.fill, stroke: it.pill.stroke, lineWidth: it.pill.lineWidth });
-        if (it.icon) drawIcon(ctx, tpl, it.icon, x + it.pill.padX + iconR, y + r.h / 2, iconR, { fill: it.iconFill || "white" });
-        if (drawTextBox(ctx, tpl, r.text, { font: it.font, size, minSize: size, color: it.color, box: { x: x + it.pill.padX + iconR * 2 + 12, y, w: textW + 2, h: r.h }, align: "left", valign: "middle", maxLines: 1 })
-          || textW + iconR * 2 + 12 + it.pill.padX * 2 > maxW) overflow.push(it.field || "text");
-      } else if (drawTextBox(ctx, tpl, r.text, { font: it.font, size: r.size, minSize: Math.round(r.size * 0.75), color: it.color, box: { x: el.x, y, w: el.w, h: r.h }, align: "center", valign: "middle", maxLines: 1 })) {
-        overflow.push(it.field || "text");
-      }
+      tops.push(y);
       y += r.h + m.gap;
     }
+    const center = el.x + el.w / 2;
+    m.rows.forEach((r, i) => {
+      const it = r.it;
+      if (it.pill) {
+        let pillTop = tops[i];
+        const prev = m.rows[i - 1], next = m.rows[i + 1];
+        if (prev && next && !prev.it.pill && !next.it.pill) {
+          const a = inkOf(ctx, tpl, prev.it.font, prev.size, prev.text);
+          const b = inkOf(ctx, tpl, next.it.font, next.size, next.text);
+          const inkBottom = tops[i - 1] + prev.h / 2 + a.desc;
+          const inkTop = tops[i + 1] + next.h / 2 - b.asc;
+          // 캡슐은 픽셀 경계에 맞추고(가장자리가 흐려지지 않게), 남는 반 픽셀은 아래 글줄을 옮겨 위·아래 여백을 똑같이 맞춥니다
+          pillTop = Math.round((inkBottom + inkTop - r.h) / 2);
+          const gap = pillTop - inkBottom;
+          tops[i + 1] = pillTop + r.h + gap - (next.h / 2 - b.asc);
+        }
+        if (drawBrandPill(ctx, tpl, it, r.text, r.size, center, pillTop, r.h, el.w - 80)) overflow.push(it.field || "text");
+      } else if (drawTextBox(ctx, tpl, r.text, { font: it.font, size: r.size, minSize: Math.round(r.size * 0.75), color: it.color, box: { x: el.x, y: tops[i], w: el.w, h: r.h }, align: "center", valign: "middle", maxLines: 1 })) {
+        overflow.push(it.field || "text");
+      }
+    });
   }
 
   const PANEL_LIST = { cards: [measureCards, drawCards], steps: [measureSteps, drawSteps], checks: [measureChecks, drawChecks],
@@ -1711,6 +1755,13 @@ const SemogwiRenderer = (() => {
       else if (el.type === "badges") mark(drawBadges(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "map") mark(drawMap(ctx, tpl, el, spec), "");
       else if (el.type === "panels") mark(drawPanels(ctx, tpl, el, spec), "");
+      else if (el.type === "lines") {
+        // 상자 없는 가운데 글줄 묶음 (캐릭터 소개 5장 하단: 안내 문구 + 인스타그램 아이디 캡슐 + 안내 문구)
+        const m = measureTextLines(ctx, tpl, el, el, spec, { size: 1, gap: 1 });
+        const over = [];
+        if (m) drawTextLines(ctx, tpl, el, m, el.y, over);
+        mark(over, "");
+      }
       else if (el.type === "bullets") mark(drawBullets(ctx, tpl, el, spec), baseKey(el.field));
       else if (el.type === "pill" || el.type === "text") {
         let value = el.field ? getPath(spec.fields, el.field) : fillTokens(spec, el.text);
