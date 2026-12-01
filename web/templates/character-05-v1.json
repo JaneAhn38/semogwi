@@ -283,36 +283,38 @@
       }
     },
     {
-      "type": "text",
-      "text": "세상의 모든 귀여운 것들, 또 만나요!",
-      "box": {
-        "x": 90,
-        "y": 1024,
-        "w": 900,
-        "h": 46
-      },
-      "font": "display",
-      "size": 40,
-      "color": "ink",
-      "align": "center",
-      "valign": "middle",
-      "maxLines": 1
-    },
-    {
-      "type": "text",
-      "text": "저장해 두고 필요할 때 꺼내 보세요",
-      "box": {
-        "x": 90,
-        "y": 1088,
-        "w": 900,
-        "h": 36
-      },
-      "font": "body",
-      "size": 26,
-      "color": "inkSoft",
-      "align": "center",
-      "valign": "middle",
-      "maxLines": 1
+      "type": "lines",
+      "x": 72,
+      "y": 1020,
+      "w": 936,
+      "lineGap": 6,
+      "items": [
+        {
+          "text": "세상의 모든 귀여운 것들, 또 만나요!",
+          "font": "display",
+          "size": 40,
+          "color": "ink"
+        },
+        {
+          "text": "@semogwi_613",
+          "icon": "instagram",
+          "iconFill": "white",
+          "font": "display",
+          "size": 32,
+          "color": "ink",
+          "pill": {
+            "fill": "accent",
+            "h": 62,
+            "padX": 28
+          }
+        },
+        {
+          "text": "저장해 두고 필요할 때 꺼내 보세요",
+          "font": "body",
+          "size": 26,
+          "color": "inkSoft"
+        }
+      ]
     },
     {
       "type": "footer",

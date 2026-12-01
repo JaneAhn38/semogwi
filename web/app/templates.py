@@ -28,7 +28,8 @@ PANEL_LIST_KINDS = {"cards": {"type": "items", "subs": {"condition", "name"}}, "
 FIELD_TYPES = {"text", "multiline", "list", "items", "pairs", "flag", "choice"}  # choice: 정해진 선택지 중 하나
 ITEM_FIELD_TYPES = {"text", "multiline"}
 ELEMENT_TYPES = {"header", "footer", "rect", "circle", "line", "text", "image", "rows", "chips", "pill", "bullets", "check", "asset", "star", "stack", "columns",
-                 "profile", "badges", "map", "panels"}  # badges·map·panels: 귀여운 소식 (종류 배지, 가상 약도, 높이가 바뀌는 정보 상자 묶음)
+                 "profile", "badges", "map", "panels", "lines"}  # badges·map·panels: 귀여운 소식 (종류 배지, 가상 약도, 높이가 바뀌는 정보 상자 묶음)
+# lines: 상자 없는 가운데 글줄 묶음 (캐릭터 소개 5장 하단의 안내 문구 + 인스타그램 아이디 캡슐)
 FREE = "free"  # 자유 구성 카드 (<유형>-free.json). card-02 ~ card-05에서 확보된 자료에 맞춰 AI가 고릅니다
 MULTILINE_MAX_LINES = 2
 DEMO_SOURCE = "출처: 데모 (실제 출처 아님)"
@@ -200,7 +201,7 @@ def _check_template(tpl: dict, name: str) -> None:
             raise TemplateError(f"{name}: 알 수 없는 요소 {kind}")
         # tagField(머리 태그)·leftField(하단 안내)·prefixField(앞머리)·labelField(줄 이름표): 고정 문구를 바꾸는 편집 칸. 비면 원래 문구
         paths = ([el.get("field"), el.get("tagField"), el.get("leftField"), el.get("prefixField")]
-                 + [p for item in el.get("items", []) for p in (item["field"], item.get("labelField"))])
+                 + [p for item in el.get("items", []) for p in (item.get("field"), item.get("labelField"))])
         if el.get("prefixField") and not (el.get("field") and el.get("prefix")):
             raise TemplateError(f"{name}: prefixField는 field와 기본 prefix가 있는 글자 요소에만 쓸 수 있어요")
         for path in filter(None, paths):
@@ -243,6 +244,10 @@ def _check_template(tpl: dict, name: str) -> None:
                     raise TemplateError(f"{name}: profile의 {part}는 {field_type} 필드여야 해요")
             if not el.get("name") or not el.get("rows") or el.get("slot") not in slots:
                 raise TemplateError(f"{name}: profile에는 name·rows 필드와 이미지 자리가 있어야 해요")
+        if kind == "lines" and not (all(isinstance(el.get(k), (int, float)) for k in ("x", "y", "w")) and el.get("items")
+                                    and all((it.get("text") or (it.get("field") and it.get("fallback"))) and it.get("font") and it.get("size")
+                                            and it.get("icon", "gift") in ICONS for it in el["items"])):
+            raise TemplateError(f"{name}: lines에는 x·y·w와 글줄(text 또는 field+fallback, font, size)이 있어야 해요")
         if kind == "panels":
             # 정보 상자 묶음: rows(이름표·내용 줄) / text(제목 + 내용) 상자를 위에서부터 쌓고, 내용이 없는 상자는 숨깁니다
             if not all(isinstance(el.get(k), (int, float)) for k in ("x", "y", "w", "bottom")) or el["bottom"] <= el["y"] or not el.get("panels"):

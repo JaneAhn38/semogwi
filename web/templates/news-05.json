@@ -35,7 +35,8 @@
       "key": "channel",
       "label": "계정명",
       "type": "text",
-      "max": 30
+      "max": 30,
+      "hidden": true
     },
     {
       "key": "info",
@@ -222,8 +223,7 @@
               "color": "ink"
             },
             {
-              "field": "channel",
-              "fallback": "@semogwi",
+              "text": "@semogwi_613",
               "icon": "instagram",
               "iconFill": "white",
               "font": "display",

@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app import jobs, templates
 from tests.test_templates import (api, approve_all, client, clear_cooldowns, edit, fake, get, start,  # noqa: F401
                                   wait)
@@ -19,7 +21,8 @@ def test_new_design_definition_and_reference_files():
     assert (templates.TEMPLATE_DIR / "reference/캐릭터 소개 · 05 마무리.png").is_file()  # 기존 참고 이미지는 그대로
     assert [f["key"] for f in tpl["fields"]] == list(NEXT)
     assert all(f.get("userOnly") for f in tpl["fields"]) and tpl["showSource"] is False
-    texts = [e.get("text") for e in tpl["elements"]]
+    # 하단 안내 문구는 인스타그램 아이디 캡슐과 함께 글줄 묶음(lines)에 들어 있습니다 (2026-12-01)
+    texts = [e.get("text") for e in tpl["elements"]] + [it.get("text") for e in tpl["elements"] if e["type"] == "lines" for it in e["items"]]
     assert {"다음 캐릭터도 보고 싶다면", "NEXT CHARACTER", "다음 편 예고", "팔로우하면 다음 친구를 제일 먼저 만나요!",
             "저장해 두고 다음 편도 기다려 주세요"} <= set(texts)
     fallbacks = {e["field"]: e["fallback"] for e in tpl["elements"] if e.get("fallback")}
@@ -93,3 +96,32 @@ def test_saved_jobs_with_old_wrap_card_open_in_previous_design(client):
     assert card["template"] == "character-05-v1" and card["fields"] == old and job["state"] == "done"
     assert job["preview"]["cards"][4]["spec"]["template"] == "character-05-v1"
     assert not job["outline"]["issues"]["card-05"]["errors"]
+
+
+BRAND = "@semogwi_613"
+
+
+def _pill(tpl):
+    lines = [e for e in tpl["elements"] if e["type"] == "lines"]
+    assert len(lines) == 1
+    pills = [it for it in lines[0]["items"] if it.get("pill")]
+    assert len(pills) == 1
+    return lines[0], pills[0]
+
+
+@pytest.mark.parametrize("tid", ["character-05", "character-05-v1"])
+def test_closing_page_has_fixed_instagram_brand_pill(tid):
+    """캐릭터 소개 5장 하단: 마스코트 · 위 문구 · 분홍 인스타그램 아이디 캡슐(고정 @semogwi_613) · 아래 문구, 모두 가로 가운데."""
+    tpl = templates.TEMPLATES[tid]
+    lines, pill = _pill(tpl)
+    assert [it.get("text") for it in lines["items"]][1] == BRAND and "field" not in pill  # AI·입력값이 아닌 고정 브랜드 정보
+    assert pill["icon"] == "instagram" and pill["pill"]["fill"] == "accent" and tpl["palette"]["accent"] == "#F7C6D3"  # 분홍
+    assert lines["x"] + lines["w"] / 2 == 540  # 가로 중심축 = 카드 가운데
+    mascot = next(e for e in tpl["elements"] if e["type"] == "asset")
+    assert mascot["box"]["x"] + mascot["box"]["w"] / 2 == 540
+    news_pill = next(it for el in templates.TEMPLATES["news-05"]["elements"] if el["type"] == "panels" for p in el["panels"]
+                     if p.get("kind") == "lines" for it in p["items"] if it.get("pill"))
+    # 귀여운 소식 5장과 같은 캡슐 규격 (크기·글자·아이콘·내부 여백), 색만 다름
+    same = ("text", "icon", "iconFill", "font", "size", "color")
+    assert {k: pill[k] for k in same} == {k: news_pill[k] for k in same}
+    assert {k: v for k, v in pill["pill"].items() if k != "fill"} == {k: v for k, v in news_pill["pill"].items() if k != "fill"}
