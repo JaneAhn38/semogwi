@@ -1,0 +1,221 @@
+{
+  "id": "news-01",
+  "contentType": "news",
+  "kind": "cover",
+  "label": "표지",
+  "purpose": "",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "title",
+      "label": "소식 제목",
+      "type": "text",
+      "max": 30,
+      "required": true
+    },
+    {
+      "key": "character_name",
+      "label": "주인공 이름",
+      "type": "text",
+      "max": 12
+    },
+    {
+      "key": "hook",
+      "label": "제목 위 한 줄",
+      "type": "text",
+      "max": 28,
+      "copy": true,
+      "hint": "설정 자료에 있는 내용만, 짧게"
+    },
+    {
+      "key": "kinds",
+      "label": "종류 배지",
+      "type": "list",
+      "maxItems": 3,
+      "itemMax": 6,
+      "hint": "팝업, 굿즈, 콜라보 중에서"
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_footer",
+      "label": "하단 안내",
+      "type": "text",
+      "max": 20,
+      "userOnly": true,
+      "preset": "넘겨서 알아보기 →",
+      "placeholder": "넘겨서 알아보기 →"
+    }
+  ],
+  "images": [
+    {
+      "key": "character_image",
+      "label": "주인공 그림",
+      "hint": "캐릭터 그림을 올리면 자동으로 들어가요. 배경을 제거한 그림이 잘 어울려요"
+    }
+  ],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent",
+      "tagField": "label_tag"
+    },
+    {
+      "type": "badges",
+      "field": "kinds",
+      "x": 540,
+      "y": 178,
+      "h": 58,
+      "align": "center",
+      "gap": 14,
+      "padX": 30,
+      "maxItems": 3,
+      "maxWidth": 900,
+      "font": "display",
+      "size": 30,
+      "minSize": 22,
+      "color": "ink",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "colors": {
+        "팝업": "#BFE6D5",
+        "굿즈": "#FDE7A6",
+        "콜라보": "#C9D8F5"
+      }
+    },
+    {
+      "type": "circle",
+      "cx": 540,
+      "cy": 566,
+      "r": 300,
+      "fill": "accent"
+    },
+    {
+      "type": "image",
+      "slot": "character_image",
+      "box": {
+        "x": 320,
+        "y": 346,
+        "w": 440,
+        "h": 440
+      },
+      "radius": 30,
+      "emptyFill": "white",
+      "clipBox": {
+        "x": 40,
+        "y": 246,
+        "w": 1000,
+        "h": 628
+      }
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 80,
+        "y": 884,
+        "w": 920,
+        "h": 50
+      },
+      "font": "body",
+      "size": 32,
+      "color": "inkSoft",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "hook",
+      "minSize": 24
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 60,
+        "y": 940,
+        "w": 960,
+        "h": 206
+      },
+      "font": "display",
+      "size": 84,
+      "color": "ink",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 2,
+      "field": "title",
+      "minSize": 48
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 1166,
+        "w": 936,
+        "h": 58
+      },
+      "radius": 29,
+      "fill": "soft",
+      "stroke": "accent",
+      "lineWidth": 2,
+      "if": "info=fictional"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 96,
+        "y": 1166,
+        "w": 888,
+        "h": 58
+      },
+      "font": "body",
+      "size": 23,
+      "color": "inkSoft",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "넘겨서 알아보기 →",
+      "leftField": "label_footer"
+    }
+  ]
+}

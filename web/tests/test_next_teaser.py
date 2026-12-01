@@ -46,7 +46,8 @@ def test_template_switches_between_teaser_and_open_call():
                                           "hintDefault": HINT_DEFAULT, "revealDefault": REVEAL_DEFAULT}
     # 다른 템플릿은 이 기능을 쓰지 않음
     assert [t for t, v in templates.TEMPLATES.items() if v.get("nextTeaser")] == [TPL]
-    assert not any("!" in json.dumps(e.get("if", "")) for t, v in templates.TEMPLATES.items() if t != TPL for e in v["elements"])
+    # 부정 조건(!)은 이 카드와 귀여운 소식 4장(두 번째 종류 띠가 없을 때의 원래 배치)만 씁니다
+    assert not any("!" in json.dumps(e.get("if", "")) for t, v in templates.TEMPLATES.items() if t not in (TPL, "news-04") for e in v["elements"])
 
 
 def test_negated_condition_rules():

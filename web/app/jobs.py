@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from . import claude_cli, cutout, detail_images, friend_pick, friend_preview, friends, research as research_items, research_library, research_merge, site_policy, templates
+from . import claude_cli, cutout, detail_images, friend_pick, friend_preview, friends, news, research as research_items, research_library, research_merge, site_policy, templates
 from .ai_provider import card_source_state, get_ai_provider, material_text, policy_stop_research, separates_research
 from .claude_cli import AIError
 from .layout import ImageElement, LayoutError, TextElement, validate_layout
@@ -34,6 +34,7 @@ def usable_asset(asset: dict) -> bool:
     """
     return not asset.get("removed") and asset.get("rights") != NOT_PERMITTED
 MAX_DESIGN_REQUESTS = 20
+MAX_ASSETS = 12  # main.MAX_IMAGES와 같은 값 (가상 캐릭터 이미지를 복사할 때 씁니다)
 TEMPLATE_ONLY = "고정 템플릿 카드뉴스는 디자인이 정해져 있어요. 문구는 구성안에서, 이미지는 카드별 이미지 선택에서 바꿔 주세요"
 
 # mode: real = 실제 동작, demo = 시뮬레이션
@@ -113,6 +114,13 @@ def _normalize(job: dict) -> dict:
     job.setdefault("researchStage", None)  # 조사 단계가 끝났는지 (조사와 구성안 작성을 나눈 작업). 구성안만 다시 쓸 때 씁니다
     job.setdefault("researchBase", None)  # '저장된 자료 사용': 보완 조사의 바탕이 된 저장 버전 {id, number, researchedAt, name}
     job.setdefault("researchDraft", None)  # 조사 결과 화면의 '추가 조사' 결과 (통합 전 초안, 통합하기 전에는 research를 바꾸지 않음)
+    job.setdefault("newsSetting", None)  # 귀여운 소식: 팀이 입력한 가상 설정 자료 (app/news.py). 웹 조사 대신 이것만 씁니다
+    job.setdefault("newsWarnings", [])  # 귀여운 소식: 설정 자료에서 찾은 실제 브랜드 금지어 (경고만)
+    if isinstance(job["newsSetting"], dict) and "characters" not in job["newsSetting"]:
+        try:
+            job["newsSetting"] = news.clean_setting(job["newsSetting"])  # 예전 형식(캐릭터 한 명) → 주인공 칸
+        except news.SettingError:
+            pass
     for asset in job["assets"]:
         asset.setdefault("sha256", None)
         asset.setdefault("useVariant", "original")
@@ -128,6 +136,10 @@ def _normalize(job: dict) -> dict:
             card.setdefault("edited", False)
             card.setdefault("regenCount", 0)
             card.setdefault("sourceIds", [])
+            if card.get("template") == "news-04":
+                card["fields"] = news.upgrade_points_card(card.get("fields"))  # 예전 4장: 한 줄 글 특전·예약 방법 → 칸 나눈 형식
+            elif card.get("template") == "news-05":
+                card["fields"] = news.upgrade_closing_card(card.get("fields"))  # 예전 5장: 예전 기본 제목 → 새 기본 제목
         _open_old_versions(job)
         job["outline"].setdefault("issues", _base_issues(job, job["outline"]["cards"]))
     preview = job.get("preview")
@@ -293,6 +305,8 @@ def create_draft(job_id: str) -> dict:
         "detailImages": [],
         "detailExtraction": None,
         "detailFetch": None,
+        "newsSetting": None,
+        "newsWarnings": [],
         "steps": [{"key": k, "label": label, "mode": mode, "status": "pending"} for k, label, mode in STEPS],
         "outline": None,
         "preview": None,
@@ -353,10 +367,12 @@ def _apply_type(job: dict, content_type: str, source: str, reason: str = "") -> 
 def start(job_id: str, mode: str = "demo", research_mode: str = "new", version_id: str | None = None) -> dict:
     """제작을 시작합니다. research_mode가 saved면 보관함의 조사 버전으로 구성안만 새로 씁니다 (웹 조사 안 함)."""
     job = _require(job_id, "draft")
-    if not job["topic"]:
-        raise JobConflict("주제를 입력해 주세요")
     if any(_is_processing(a) for a in job["assets"]):
         raise JobConflict("배경 제거가 끝난 뒤에 시작해 주세요")
+    if job["contentType"] == news.TYPE_ID:
+        return _start_news(job, mode, research_mode)
+    if not job["topic"]:
+        raise JobConflict("주제를 입력해 주세요")
     if research_mode == "saved":
         return _start_from_library(job, mode, version_id)
     if mode == "ai":
@@ -386,6 +402,175 @@ def start(job_id: str, mode: str = "demo", research_mode: str = "new", version_i
     save(job)
     _start(job_id, _ai_build_outline(job_id) if mode == "ai" else _build_outline(job_id))
     return job
+
+
+# ---------- 귀여운 소식 (가상 설정 자료로 만들기, 웹 조사 없음) ----------
+NEWS_EDIT_STATES = ("draft",)
+
+
+def set_news_setting(job_id: str, raw: dict) -> dict:
+    """설정 자료를 저장합니다 (화면 양식·JSON 불러오기). 시작 전까지 고칠 수 있고, 빈 칸이 있어도 저장합니다.
+    실제 브랜드 금지어는 막지 않고 newsWarnings로 알려 줍니다."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    try:
+        setting = news.clean_setting(raw)
+    except news.SettingError as e:
+        raise JobConflict(str(e))
+    _put_news_setting(job, setting)
+    save(job)
+    return job
+
+
+def _put_news_setting(job: dict, setting: dict) -> None:
+    # 캐릭터 그림 연결은 이 작업에 실제로 있는 이미지만 남깁니다 (지운 이미지·다른 작업의 id는 끊음)
+    visible = {a["id"] for a in _visible(job)}
+    for c in setting["characters"]:
+        if c["assetId"] not in visible:
+            c["assetId"] = ""
+    job["newsSetting"] = setting
+    job["newsWarnings"] = news.setting_warnings(setting)
+    if setting["title"]:
+        job["topic"] = setting["title"]
+
+
+def _news_slot(job: dict, index: int, grow: bool = False) -> dict:
+    """설정 자료의 캐릭터 칸 (0=주인공, 1~4=친구). grow면 바로 다음 빈 칸을 새로 만듭니다."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    job["newsSetting"] = setting
+    chars = setting["characters"]
+    if grow and index == len(chars) and index < news.MAX_CHARACTERS:
+        chars.append(news.clean_character({}))
+    if not 0 <= index < len(chars):
+        raise JobConflict(f"캐릭터 칸을 찾지 못했어요 (주인공 1명 + 친구 {news.MAX_CHARACTERS - 1}명까지)")
+    return chars[index]
+
+
+def use_news_character(job_id: str, character_id: str, index: int = 0) -> dict:
+    """팀 캐릭터나 내 캐릭터를 캐릭터 칸에 넣습니다 (0=주인공, 다음 번호=친구 추가). 그림이 있으면 이 작업의 이미지로 복사합니다.
+    그림이 없는 캐릭터도 넣을 수 있고, 넣은 뒤 '캐릭터 그림 올리기'로 올리면 됩니다."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    found = news.character(character_id)
+    if found is None:
+        raise JobConflict("등록된 가상 캐릭터를 찾지 못했어요")
+    slot = _news_slot(job, index, grow=True)
+    asset_id = ""
+    for name in found["images"][:1]:
+        key = f"{found['id']}/{name}"
+        same = next((a for a in _visible(job) if a.get("fixture") == key), None)  # 같은 그림을 두 번 넣지 않음
+        if same:
+            asset_id = same["id"]
+            continue
+        image = news.character_image(found["id"], name)
+        if image is None or len(_visible(job)) >= MAX_ASSETS:
+            continue
+        path, mime = image
+        source = "세모귀 가상 캐릭터 (팀 제작)" if found["source"] == "team" else "직접 만든 가상 캐릭터 (사용자 제공)"
+        asset = new_asset(job_id, f"{found['name']} 그림", path.read_bytes(), path.suffix.lower().replace(".jpeg", ".jpg"), mime, PERMITTED, source)
+        asset["fixture"] = key
+        job["assets"].append(asset)
+        asset_id = asset["id"]
+    slot.update({k: found[k] for k in news.CHARACTER_FIELDS}, id=found["id"], assetId=asset_id)
+    _put_news_setting(job, job["newsSetting"])
+    save(job)
+    return job
+
+
+def set_news_character_image(job_id: str, index: int, asset: dict) -> dict:
+    """'캐릭터 그림 올리기': 올린 그림을 작업 이미지로 저장하고 그 캐릭터 칸에 연결합니다. 배경 제거는 다른 이미지와 같게 씁니다."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    slot = _news_slot(job, index, grow=True)
+    job["assets"].append(asset)
+    slot["assetId"] = asset["id"]
+    _put_news_setting(job, job["newsSetting"])
+    save(job)
+    return job
+
+
+def save_news_character(job_id: str, index: int) -> tuple[dict, dict]:
+    """캐릭터 칸을 '내 캐릭터'로 저장합니다 (이 PC의 web/data/characters). 연결된 그림도 함께 (배경 제거를 켰으면 그 그림)."""
+    job = _require(job_id, *NEWS_EDIT_STATES)
+    slot = _news_slot(job, index)
+    image = None
+    asset = next((a for a in _visible(job) if a["id"] == slot["assetId"]), None)
+    if asset:
+        cut = cutout_path(job_id, asset) if asset.get("useVariant") == "cutout" else None
+        image = (cut or uploads_dir(job_id) / f"{asset['id']}{asset['ext']}").read_bytes()
+    try:
+        saved = news.save_my_character(slot, image, slot["id"])
+    except news.SettingError as e:
+        raise JobConflict(str(e))
+    slot["id"] = saved["id"]  # 다음에 저장하면 같은 내 캐릭터를 고칩니다
+    if asset and saved["images"]:
+        asset["fixture"] = f"{saved['id']}/{saved['images'][0]}"
+    _put_news_setting(job, job["newsSetting"])
+    save(job)
+    return job, saved
+
+
+def _news_template_cards(job: dict, copy: dict | None = None) -> list[dict]:
+    """귀여운 소식 템플릿 작업의 구성안 5장. 사실 칸은 설정 자료 그대로, copy는 AI가 쓴 짧은 문구 {frame: {필드: 문구}}."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    return templates.cards_with_presets(news.template_cards(setting, job["templateSet"], copy))
+
+
+def _news_slot_images(job: dict) -> None:
+    """주인공 그림을 표지와 5장의 캐릭터 자리에 넣습니다 (비어 있는 자리만. 사용자가 바꾼 그림은 두고, 배경 제거를 켰으면 누끼)."""
+    if job["contentType"] != news.TYPE_ID or not templates.is_template_job(job) or not job.get("newsSetting"):
+        return
+    asset_id = news.main_character(job["newsSetting"])["assetId"]
+    asset = next((a for a in _visible(job) if a["id"] == asset_id and usable_asset(a)), None)
+    if asset is None:
+        return
+    for slots in (job.get("slotImages") or {}).values():
+        if "character_image" in slots and not slots["character_image"]:
+            slots["character_image"] = _slot_image(asset["id"], _variant_for(asset))
+
+
+def _start_news(job: dict, mode: str, research_mode: str) -> dict:
+    if research_mode == "saved":
+        raise JobConflict("귀여운 소식은 조사 자료를 쓰지 않아요. 입력한 정보로 시작해 주세요")
+    lacking = news.missing(job.get("newsSetting"))
+    if lacking:
+        raise JobConflict(f"꼭 필요한 칸을 채워 주세요: {', '.join(lacking)}")
+    if mode == "ai":
+        state = claude_cli.status()
+        if not state["available"]:
+            raise JobConflict(state["reason"])
+        job.update(mode="ai", demo=False)
+        for step in job["steps"]:
+            step["mode"] = "real"
+    job["topic"] = job["newsSetting"]["title"]
+    job["newsWarnings"] = news.setting_warnings(job["newsSetting"])
+    _apply_type(job, news.TYPE_ID, "user")
+    if templates.is_template_job(job):
+        job["templateSet"] = news.template_set(job["newsSetting"])  # 3장은 대표 종류(팝업·굿즈·콜라보)의 템플릿
+    _set_step(job, "input", "done")
+    _set_step(job, "research", "skipped")  # 웹 조사를 하지 않습니다
+    job["state"] = "running"
+    save(job)
+    _start(job["id"], _ai_news_outline(job["id"]) if mode == "ai" else _demo_news_outline(job["id"]))
+    return job
+
+
+async def _demo_news_outline(job_id: str) -> None:
+    await _step(job_id, "outline", _make_outline)
+    _finish(job_id, "waiting_outline")
+
+
+async def _ai_news_outline(job_id: str) -> None:
+    job = _read(job_id)
+    _set_step(job, "outline", "active")
+    save(job)
+    try:
+        result = await asyncio.to_thread(get_ai_provider().compose_news, job)
+    except AIError as e:
+        _ai_fail(job_id, e.message)
+        return
+    job = _read(job_id)
+    _record_calls(job, result["calls"])
+    _apply_outline_result(job, result)
+    _set_step(job, "research", "skipped")
+    save(job)
 
 
 def _start_from_library(job: dict, mode: str, version_id: str | None) -> dict:
@@ -1013,6 +1198,9 @@ def remove_asset(job_id: str, asset_id: str) -> dict:
     if _is_processing(asset):
         raise JobConflict("배경 제거가 끝난 뒤에 뺄 수 있어요")
     asset["removed"] = True
+    for c in (job.get("newsSetting") or {}).get("characters", []):
+        if c.get("assetId") == asset_id:
+            c["assetId"] = ""  # 귀여운 소식: 뺀 그림은 캐릭터 칸에서도 끊습니다
     _drop_unusable_images(job)
     save(job)
     return job
@@ -1121,6 +1309,8 @@ def _issues(job: dict) -> dict:
     """글자 수 규칙에 출처 검증을 더합니다. 검색 기록으로 확인되지 않은 출처는 확인된 것으로 표시하지 않습니다."""
     cards = job["outline"]["cards"]
     issues = _base_issues(job, cards)
+    if job["contentType"] == news.TYPE_ID:
+        return _news_issues(job, cards, issues)
     if not _is_ai(job):
         return issues
     if templates.is_template_job(job) and job.get("research"):
@@ -1153,6 +1343,21 @@ def _issues(job: dict) -> dict:
         # 근거 URL이 조회 기록에 없음 = 출처가 없는 사실: 지어낸 내용을 막기 위해 직접 고치기 전까지 승인을 막습니다 (캐릭터 소개는 경고)
         message = "이 카드의 근거 URL을 실제 조회 기록에서 확인하지 못했어요. 근거 없는 내용을 지우거나 고쳐 주세요"
         issues[card["frame"]]["errors" if strict and not card["edited"] else "warnings"].append(message)
+    return issues
+
+
+def _news_issues(job: dict, cards: list[dict], issues: dict) -> dict:
+    """귀여운 소식: 웹 출처 검사 대신, 입력한 정보에 없는 숫자·날짜를 막습니다. 가상 정보일 때만 실제 브랜드 금지어를 경고합니다."""
+    setting = job.get("newsSetting") or news.empty_setting()
+    material = news.setting_text(setting)
+    for card in cards:
+        text = templates.card_text(card) if templates.is_template_job(job) else f"{card['title']} {card['body']}"
+        numbers = unsupported_numbers(text, material)
+        if numbers:
+            issues[card["frame"]]["warnings" if card["edited"] else "errors"].append(f"입력한 정보에 없는 숫자예요: {', '.join(numbers)}")
+        words = sorted({w["word"] for w in news.brand_warnings(text)}) if news.is_fictional(setting) else []
+        if words:
+            issues[card["frame"]]["warnings"].append(f"실제 브랜드·캐릭터 이름처럼 보여요: {', '.join(words)}. 가상 이름으로 바꿔 주세요")
     return issues
 
 
@@ -1288,8 +1493,8 @@ def clear_unsupported(job: dict, frames: list[str] | None = None) -> None:
     공식 우선 항목이거나 바뀌기 쉬운 정보인 한 줄 칸만 비우고, 꼭 필요한 칸·여러 줄 글·목록은 남겨 경고로 안내합니다 (제작을 멈추지 않게).
     사용자가 직접 고친 카드는 건드리지 않습니다. 비운 값은 card.cleared에 남겨 구성안에서 알려 줍니다.
     """
-    if not job.get("research") or not templates.is_template_job(job) or not job.get("outline"):
-        return
+    if not job.get("research") or not templates.is_template_job(job) or not job.get("outline") or job["contentType"] == news.TYPE_ID:
+        return  # 귀여운 소식의 사실 칸은 서버가 설정 자료에서 옮긴 값이라 비우지 않습니다
     cards = [c for c in job["outline"]["cards"] if (frames is None or c["frame"] in frames) and not c.get("edited")]
     if not cards:
         return
@@ -1347,7 +1552,11 @@ def _check_free_card(card: dict, items: dict, notes: dict, strict: bool = False)
 
 def _make_outline(job: dict) -> None:
     version = (job["outline"]["version"] + 1) if job.get("outline") else 1
-    if templates.is_template_job(job):
+    if templates.is_template_job(job) and job["contentType"] == news.TYPE_ID:
+        # 귀여운 소식: 데모도 설정 자료의 값을 그대로 옮깁니다 (예시 문구 아님). 사용자가 고친 제목·이름표는 그대로 둡니다
+        old = {c["frame"]: c for c in (job.get("outline") or {}).get("cards", [])}
+        made = [templates.keep_user_fields(old.get(c["frame"]), c) for c in _news_template_cards(job)]
+    elif templates.is_template_job(job):
         old = {c["frame"]: c for c in (job.get("outline") or {}).get("cards", [])}
         made = [templates.keep_user_fields(old.get(frame), templates.demo_card(job, frame, version - 1)) for frame in FRAMES]
         if friend_pick.chosen(job):
@@ -1362,8 +1571,10 @@ def _make_outline(job: dict) -> None:
     job["outline"] = {"version": version, "cards": cards, "approved": False, "issues": {},
                       "otherNames": (job.get("outline") or {}).get("otherNames", [])}
     _ensure_slot_images(job)
+    _news_slot_images(job)
     friends.sync(job)
-    job["outline"]["issues"] = _base_issues(job, cards)
+    # 귀여운 소식은 데모에서도 설정 자료 대조·브랜드 경고를 합니다 (조사 출처 검사는 없음)
+    job["outline"]["issues"] = _issues(job) if job["contentType"] == news.TYPE_ID else _base_issues(job, cards)
 
 
 def _record_calls(job: dict, calls: list[dict]) -> None:
@@ -1482,6 +1693,7 @@ def _apply_outline_result(job: dict, result: dict) -> None:
     job["outline"] = {"version": version, "cards": cards, "approved": False, "issues": {},
                       "otherNames": (job.get("outline") or {}).get("otherNames", [])}
     _ensure_slot_images(job)
+    _news_slot_images(job)
     friends.sync(job)
     clear_unsupported(job)  # AI가 조사에 없는 날짜·가격·장소 등을 써 넣었으면 비우고 알립니다
     job["outline"]["issues"] = _issues(job)
@@ -1492,7 +1704,7 @@ def _apply_outline_result(job: dict, result: dict) -> None:
 def _refresh_gap(job: dict) -> None:
     """자료 부족 안내(무엇이 왜 부족한지). 진행을 막는 데는 쓰지 않고, 공식 확인 여부와도 따로 둡니다."""
     research = job.get("research") or {}
-    if not templates.is_template_job(job) or not _is_ai(job) or not research:
+    if not templates.is_template_job(job) or not _is_ai(job) or not research or job["contentType"] == news.TYPE_ID:
         return
     job["researchGap"] = research_items.gap_report(job["contentType"], research.get("items"), research.get("missing"))
 
@@ -1700,6 +1912,15 @@ def retry(job_id: str) -> dict:
     if not _is_ai(job):
         raise JobConflict("데모 작업은 다시 시도할 수 없어요. 새로 만들어 주세요")
     designing = job.get("outline") and job["outline"]["approved"]
+    if job["contentType"] == news.TYPE_ID and not designing:
+        # 귀여운 소식: 조사 없이 설정 자료로 구성안만 다시 씁니다
+        for step in job["steps"]:
+            if step["status"] in ("failed", "active"):
+                step["status"] = "pending"
+        job.update(state="running", error=None)
+        save(job)
+        _start(job_id, _ai_news_outline(job_id))
+        return job
     wait = site_policy.cooldown_seconds(job.get("url", ""))
     if wait and not designing:
         minutes = max(1, round(wait / 60))
@@ -1839,6 +2060,9 @@ def change_content_type(job_id: str, content_type: str) -> dict:
     job = _require(job_id, "waiting_outline", "waiting_material", "waiting_preview", "done")
     if not templates.is_template_job(job):
         raise JobConflict("이 작업은 유형을 바꿀 수 없어요. 새 카드뉴스로 만들어 주세요")
+    if news.TYPE_ID in (content_type, job["contentType"]) and content_type != job["contentType"]:
+        # 귀여운 소식은 가상 설정 자료로, 다른 유형은 웹 조사로 만들어 자료가 서로 맞지 않습니다
+        raise JobConflict("귀여운 소식과 다른 유형은 서로 바꿀 수 없어요. 새 카드뉴스로 만들어 주세요")
     if not templates.enabled(content_type):
         raise JobConflict("이 유형은 아직 템플릿이 없어요")
     if content_type == job["contentType"]:
@@ -1967,10 +2191,15 @@ def change_card_template(job_id: str, frame: str, template_id: str) -> dict:
 def regenerate_outline_card(job_id: str, frame: str) -> dict:
     job = _require(job_id, "waiting_outline", "waiting_preview", "done")
     card = _outline_card(job, frame)
-    if _is_ai(job):
+    news_template = templates.is_template_job(job) and job["contentType"] == news.TYPE_ID
+    if _is_ai(job) and not news_template:
         return _start_outline_rewrite(job, [frame], new_version=False)
     count = card["regenCount"] + 1
-    if templates.is_template_job(job):
+    if news_template:
+        # 귀여운 소식: AI를 다시 부르지 않고 설정 자료의 값으로 되돌립니다 (짧은 문구와 사용자가 고친 제목·이름표는 그대로 둠)
+        copy = {k: v for k, v in card["fields"].items() if k in news.COPY_KEYS}
+        new = templates.keep_user_fields(card, next(c for c in _news_template_cards(job, {frame: copy}) if c["frame"] == frame))
+    elif templates.is_template_job(job):
         new = templates.keep_user_fields(card, templates.demo_card(job, frame, job["outline"]["version"] + count))
     else:
         new = get_provider().create_outline_card(job, frame, job["outline"]["version"] + count)
@@ -2392,11 +2621,18 @@ def _reject_template(job: dict) -> None:
 def _template_values(job: dict, frame: str, values: dict) -> dict:
     """사용자가 고친 값을 템플릿 필드 형식으로 정리합니다. 정의에 없는 항목은 받지 않습니다."""
     tpl = templates.template_for(job, frame)
+    raw = values.get("fields")
+    if isinstance(raw, dict):
+        # 템플릿에서 없앤 고정 문구 칸(label_…, 예: 귀여운 소식 2장의 '언제' 이름표)은 예전 화면이 보내도 조용히 버립니다 (카드는 기본 문구)
+        keys = {f["key"] for f in tpl["fields"]}
+        raw = {k: v for k, v in raw.items() if k in keys or not k.startswith("label_")}
     try:
-        fields = templates.clean_fields(tpl, values.get("fields"), strict=True)
+        fields = templates.clean_fields(tpl, raw, strict=True)
     except ValueError as e:
         raise JobConflict(str(e)) from None
     source = str(values.get("source") or "").strip() if templates.has_source(tpl) else ""
+    if job["contentType"] == news.TYPE_ID and "info" in fields:
+        fields["info"] = news.info_of(job.get("newsSetting"))  # 숨은 칸: 편집 화면이 아니라 설정 자료(정보 종류)를 따름
     return {"role": str(values.get("role") or "").strip(), "fields": fields, "source": source}
 
 

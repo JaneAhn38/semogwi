@@ -16,9 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 import asyncio
 
-from . import access, claude_cli, cutout, detail_images, jobs, research_library, site_policy, templates
+from . import access, claude_cli, cutout, detail_images, jobs, news, research_library, site_policy, templates
 from .outline import CardEdit
-from .provider import CONTENT_TYPES, DEFAULT_THEME, THEMES
+from .provider import CONTENT_TYPES, DEFAULT_THEME, LEGACY_TYPES, THEMES
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -26,7 +26,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 TOPIC_MAX = 30
 URL_MAX = 500
 SOURCE_MAX = 100
-MAX_IMAGES = 12  # 구성안에서 카드마다 이미지를 올릴 수 있어 넉넉히 둡니다 (캐릭터 템플릿 이미지 자리 7개)
+MAX_IMAGES = jobs.MAX_ASSETS  # 12장. 구성안에서 카드마다 이미지를 올릴 수 있어 넉넉히 둡니다 (캐릭터 템플릿 이미지 자리 7개)
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 DESIGN_REQUEST_MAX = 200
 RIGHTS = ("허가됨", "확인 필요", "허가 안 됨")
@@ -189,6 +189,16 @@ class ContentTypeBody(Strict):
     contentType: str
 
 
+class NewsSettingBody(Strict):
+    """귀여운 소식 설정 자료. 형식·글자 수는 app/news.py가 검사합니다 (알 수 없는 키는 버림)."""
+    setting: dict
+
+
+class NewsCharacterBody(Strict):
+    id: str = Field(min_length=1, max_length=40)
+    index: int = Field(0, ge=0, le=news.MAX_CHARACTERS - 1)  # 0=주인공, 1~4=친구 (다음 빈 번호면 친구를 새로 추가)
+
+
 class TemplateCardEdit(Strict):
     """고정 템플릿 카드 수정. 필드 값의 형식과 글자 수는 템플릿 정의로 jobs에서 검사합니다."""
     role: str = Field(max_length=50)
@@ -276,7 +286,17 @@ def _call(fn, *args):
 @app.get("/api/options")
 async def options():
     return {
-        "contentTypes": [{"id": k, "label": v} for k, v in CONTENT_TYPES.items()],
+        # legacy: 예전 유형 (새로 만들기에서는 숨기고, 예전 작업의 이름 표시에만 씀)
+        "contentTypes": [{"id": k, "label": v, "legacy": k in LEGACY_TYPES} for k, v in CONTENT_TYPES.items()],
+        "news": {"kinds": [{"id": k, "label": v, "color": news.KIND_COLORS[k]} for k, v in news.KINDS.items()],
+                 "accent": news.ACCENT, "disclaimer": news.DISCLAIMER, "defaultChannel": news.DEFAULT_CHANNEL,
+                 "hookMax": news.COPY_KEYS["hook"][2],  # 주인공 한 줄 소개가 이 글자 수 이내면 표지 한 줄에 그대로
+                 "exitSides": [{"id": k, "label": v} for k, v in news.EXIT_SIDES.items()],
+                 "howToModes": [{"id": k, "label": v} for k, v in news.HOWTO_MODES.items()],
+                 "limits": {"text": news.TEXT_MAX, "character": news.CHARACTER_MAX, "place": news.PLACE_MAX, "goods": news.GOODS_MAX,
+                            "collab": news.COLLAB_MAX, "lists": {k: {"count": c, "max": m} for k, (c, m) in news.LISTS.items()},
+                            "perk": news.PERK_MAX, "howTo": news.HOWTO_MAX, "perkItems": news.PERK_ITEMS, "howToItems": news.HOWTO_ITEMS,
+                            "maxCharacters": news.MAX_CHARACTERS, "goodsItems": news.GOODS_ITEMS, "collabItems": news.COLLAB_ITEMS, "collabItemMax": news.COLLAB_ITEM_MAX}},
         "styles": [{"id": k, **v} for k, v in THEMES.items()],
         "cutout": cutout.status(),
         "ai": await asyncio.to_thread(claude_cli.status),
@@ -285,7 +305,7 @@ async def options():
         "templates": templates.public_templates(),
         "templateTypes": sorted(t for t in CONTENT_TYPES if templates.enabled(t)),
         # 서버가 제공하는 기능. 화면(app.js)만 새 파일이고 서버가 예전 코드로 실행 중이면 화면이 알아채고 안내합니다
-        "features": ["libraryManage", "moreResearch", "notesSource"],
+        "features": ["libraryManage", "moreResearch", "notesSource", "news"],
     }
 
 
@@ -346,10 +366,105 @@ async def update_input(job_id: str, body: InputBody):
 
 @app.post("/api/jobs/{job_id}/start")
 async def start_job(job_id: str, body: InputBody):
-    topic, content_type, url = _check_input(body.topic, body.contentType, body.url)
+    # 귀여운 소식은 주제 대신 설정 자료의 소식 제목을 씁니다
+    topic, content_type, url = _check_input(body.topic, body.contentType, body.url, require_topic=body.contentType != news.TYPE_ID)
     notes_url = _check_notes_source(body.notesKind, body.notesUrl)
     _call(jobs.update_input, job_id, topic, content_type, url, body.notes.strip(), body.notesKind, notes_url)
     return _call(jobs.start, job_id, body.mode, body.researchMode, body.researchVersion)
+
+
+# ---------- 귀여운 소식 (가상 설정 자료) ----------
+@app.put("/api/jobs/{job_id}/news/setting")
+async def put_news_setting(job_id: str, body: NewsSettingBody):
+    return _call(jobs.set_news_setting, job_id, body.setting)
+
+
+@app.post("/api/jobs/{job_id}/news/character")
+async def use_news_character(job_id: str, body: NewsCharacterBody):
+    return _call(jobs.use_news_character, job_id, body.id, body.index)
+
+
+def _news_index(index: int) -> int:
+    if not 0 <= index < news.MAX_CHARACTERS:
+        raise HTTPException(400, "캐릭터 칸 번호가 올바르지 않아요")
+    return index
+
+
+@app.post("/api/jobs/{job_id}/news/characters/{index}/image")
+async def upload_news_character_image(job_id: str, index: int, image: UploadFile = File(...)):
+    """'캐릭터 그림 올리기'. 가상 정보면 사용자가 직접 만든 가상 캐릭터 그림이라는 전제로 '허가됨'으로 기록합니다.
+    실제 정보면 실제 캐릭터 그림이라 사용 허가가 필요하므로 '확인 필요' + 공식 출처로 기록합니다 (이미지 목록에서 확인)."""
+    _news_index(index)
+    job = jobs.load(job_id)
+    if job is None:
+        raise HTTPException(404, "작업을 찾을 수 없어요")
+    if len([a for a in job["assets"] if not a["removed"]]) >= MAX_IMAGES:
+        raise HTTPException(400, f"이미지는 {MAX_IMAGES}장까지 올릴 수 있어요")
+    name, data, ext, mime = await _read_image(image)
+    if job["state"] != "draft":
+        raise HTTPException(409, "시작한 뒤에는 캐릭터 그림을 바꿀 수 없어요")
+    setting = job.get("newsSetting") or {}
+    if news.is_fictional(setting):
+        asset = jobs.new_asset(job_id, name, data, ext, mime, jobs.PERMITTED, "직접 만든 가상 캐릭터 (사용자 제공)")
+    else:
+        official = " ".join(filter(None, [setting.get("officialName"), setting.get("officialUrl")]))
+        asset = jobs.new_asset(job_id, name, data, ext, mime, "확인 필요", official or "공식 출처 확인 필요")
+    return _call(jobs.set_news_character_image, job_id, index, asset)
+
+
+@app.post("/api/jobs/{job_id}/news/characters/{index}/save")
+async def save_news_character(job_id: str, index: int):
+    """캐릭터 칸을 '내 캐릭터'로 저장 (이 PC에만). 다음 작업에서 목록에서 고를 수 있습니다."""
+    job, saved = _call(jobs.save_news_character, job_id, _news_index(index))
+    return {"job": job, "character": saved}
+
+
+@app.get("/api/news/characters")
+async def news_characters():
+    """고를 수 있는 가상 캐릭터: 팀 캐릭터(web/fixtures, source=team) + 내 캐릭터(web/data, source=mine)."""
+    return {"characters": news.characters()}
+
+
+@app.delete("/api/news/characters/{character_id}")
+async def delete_news_character(character_id: str):
+    try:
+        news.delete_my_character(character_id)
+    except news.SettingError as e:
+        raise HTTPException(409, str(e))
+    return {"characters": news.characters()}
+
+
+@app.get("/api/news/characters/{character_id}/export")
+async def export_news_character(character_id: str):
+    data = news.export_character(character_id)
+    if data is None:
+        raise HTTPException(404, "캐릭터를 찾을 수 없어요")
+    return data
+
+
+@app.post("/api/news/characters/import")
+async def import_news_character(request: Request):
+    """내보낸 캐릭터 JSON(그림 포함)을 내 캐릭터로 저장합니다."""
+    raw = await request.body()
+    if len(raw) > MAX_IMAGE_BYTES * 2:
+        raise HTTPException(400, "파일이 너무 커요 (그림은 10MB까지)")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "JSON 파일을 읽지 못했어요")
+    try:
+        saved = news.import_character(data)
+    except news.SettingError as e:
+        raise HTTPException(400, str(e))
+    return {"character": saved, "characters": news.characters()}
+
+
+@app.get("/api/news/characters/{character_id}/images/{name}")
+async def news_character_image(character_id: str, name: str):
+    found = news.character_image(character_id, name)
+    if found is None:
+        raise HTTPException(404, "이미지를 찾을 수 없어요")
+    return FileResponse(found[0], media_type=found[1])
 
 
 # ---------- 조사 자료 보관함 ----------

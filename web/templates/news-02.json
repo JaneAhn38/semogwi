@@ -1,0 +1,325 @@
+{
+  "id": "news-02",
+  "contentType": "news",
+  "kind": "body",
+  "label": "한눈에 보기",
+  "purpose": "팝업스토어 방문 정보: 운영 기간, 장소·운영 시간·휴무·입장료·입장 방식·무엇을, 약도",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "period",
+      "label": "운영 기간",
+      "type": "text",
+      "max": 30,
+      "required": true
+    },
+    {
+      "key": "place",
+      "label": "장소",
+      "type": "text",
+      "max": 50,
+      "hint": "건물명·지점명·층수까지 함께 적어요. 길면 2줄로 보여요"
+    },
+    {
+      "key": "hours",
+      "label": "운영 시간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "closed",
+      "label": "휴무",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "fee",
+      "label": "입장료",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "entry",
+      "label": "입장 방식",
+      "type": "multiline",
+      "max": 40
+    },
+    {
+      "key": "what",
+      "label": "무엇을",
+      "type": "text",
+      "max": 40
+    },
+    {
+      "key": "station",
+      "label": "가까운 역",
+      "type": "text",
+      "max": 20
+    },
+    {
+      "key": "exit",
+      "label": "출구",
+      "type": "text",
+      "max": 12
+    },
+    {
+      "key": "exit_side",
+      "label": "출구 방향",
+      "type": "choice",
+      "default": "right",
+      "options": [
+        {
+          "value": "right",
+          "label": "오른쪽"
+        },
+        {
+          "value": "left",
+          "label": "왼쪽"
+        }
+      ]
+    },
+    {
+      "key": "walk",
+      "label": "걸리는 시간",
+      "type": "text",
+      "max": 12
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "한눈에 보기",
+      "placeholder": "한눈에 보기"
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_heading",
+      "fallback": "한눈에 보기"
+    },
+    {
+      "type": "panels",
+      "x": 72,
+      "y": 290,
+      "w": 936,
+      "bottom": 1172,
+      "gap": 22,
+      "densities": [
+        {
+          "pitch": 1.15,
+          "pad": 1,
+          "gap": 1.3,
+          "size": 1,
+          "map": 1
+        },
+        {
+          "pitch": 1,
+          "pad": 1,
+          "gap": 1,
+          "size": 1,
+          "map": 1
+        },
+        {
+          "pitch": 0.94,
+          "pad": 0.88,
+          "gap": 0.85,
+          "size": 1,
+          "map": 0.95
+        },
+        {
+          "pitch": 0.88,
+          "pad": 0.75,
+          "gap": 0.7,
+          "size": 0.95,
+          "map": 0.9
+        },
+        {
+          "pitch": 0.8,
+          "pad": 0.6,
+          "gap": 0.5,
+          "size": 0.92,
+          "map": 0.867
+        }
+      ],
+      "panels": [
+        {
+          "kind": "text",
+          "fill": "accent",
+          "radius": 40,
+          "padX": 40,
+          "padY": 28,
+          "titleGap": 4,
+          "title": {
+            "fallback": "운영 기간",
+            "font": "display",
+            "size": 30,
+            "color": "inkSoft"
+          },
+          "text": {
+            "field": "period",
+            "font": "display",
+            "size": 44,
+            "minSize": 40,
+            "color": "ink",
+            "maxLines": 1
+          }
+        },
+        {
+          "kind": "rows",
+          "fill": "white",
+          "stroke": "ink",
+          "lineWidth": 3,
+          "radius": 32,
+          "padX": 40,
+          "padY": 22,
+          "rowHeight": 64,
+          "labelWidth": 168,
+          "items": [
+            {
+              "label": "장소",
+              "field": "place"
+            },
+            {
+              "label": "운영 시간",
+              "field": "hours"
+            },
+            {
+              "label": "휴무",
+              "field": "closed"
+            },
+            {
+              "label": "입장료",
+              "field": "fee"
+            },
+            {
+              "label": "입장 방식",
+              "field": "entry"
+            },
+            {
+              "label": "무엇을",
+              "field": "what"
+            }
+          ],
+          "label": {
+            "font": "display",
+            "size": 30,
+            "color": "inkSoft"
+          },
+          "value": {
+            "font": "body",
+            "size": 34,
+            "minSize": 22,
+            "color": "ink"
+          }
+        },
+        {
+          "kind": "map",
+          "if": "place",
+          "fill": "white",
+          "stroke": "ink",
+          "lineWidth": 3,
+          "radius": 32,
+          "titleH": 46,
+          "mapHeight": 300,
+          "minMapHeight": 260,
+          "padBottom": 6,
+          "titles": [
+            {
+              "if": "info=fictional",
+              "text": "가상 약도"
+            },
+            {
+              "if": "info=real",
+              "text": "찾아가는 길"
+            }
+          ],
+          "title": {
+            "font": "display",
+            "size": 26,
+            "color": "muted"
+          },
+          "map": {
+            "station": "station",
+            "exit": "exit",
+            "side": "exit_side",
+            "walk": "walk",
+            "place": "place"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

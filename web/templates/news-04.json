@@ -1,0 +1,535 @@
+{
+  "id": "news-04",
+  "contentType": "news",
+  "kind": "body",
+  "label": "놓치면 안 될 포인트",
+  "purpose": "한정 특전(아이콘 카드), 예약·구매 방법(가로 단계), 방문 시 유의사항(체크 목록)",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "perks",
+      "label": "한정 특전",
+      "type": "items",
+      "maxItems": 4,
+      "fields": [
+        {
+          "key": "condition",
+          "label": "증정 조건",
+          "type": "text",
+          "max": 24
+        },
+        {
+          "key": "name",
+          "label": "특전 이름",
+          "type": "text",
+          "max": 40
+        }
+      ]
+    },
+    {
+      "key": "event",
+      "label": "특별 이벤트",
+      "type": "multiline",
+      "max": 60,
+      "hint": "입력한 SPECIAL EVENT가 한정 특전에 카드 하나로 들어가요. 비우면 카드를 숨겨요"
+    },
+    {
+      "key": "how_to",
+      "label": "예약·구매 방법",
+      "type": "items",
+      "maxItems": 4,
+      "fields": [
+        {
+          "key": "title",
+          "label": "제목",
+          "type": "text",
+          "max": 12
+        },
+        {
+          "key": "detail",
+          "label": "세부 안내",
+          "type": "text",
+          "max": 40
+        }
+      ]
+    },
+    {
+      "key": "how_to_mode",
+      "label": "예약·구매 순서",
+      "type": "choice",
+      "default": "steps",
+      "hidden": true,
+      "options": [
+        {
+          "value": "steps",
+          "label": "차례대로"
+        },
+        {
+          "value": "choice",
+          "label": "골라서"
+        }
+      ]
+    },
+    {
+      "key": "how_to_note",
+      "label": "예약·구매 추가 안내",
+      "type": "text",
+      "max": 40
+    },
+    {
+      "key": "notices",
+      "label": "방문 시 유의사항",
+      "type": "list",
+      "maxItems": 5,
+      "itemMax": 40
+    },
+    {
+      "key": "extra_label",
+      "label": "함께 있는 종류",
+      "type": "text",
+      "max": 16,
+      "hint": "두 번째 종류 이름. 입력한 정보에서 자동으로 들어가요"
+    },
+    {
+      "key": "extra_lines",
+      "label": "함께 있는 종류 내용",
+      "type": "list",
+      "maxItems": 2,
+      "itemMax": 44,
+      "hint": "굿즈: 상품 이름·가격 / 팝업: 기간·장소 / 콜라보: 브랜드·혜택"
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "놓치면 안 될 포인트",
+      "placeholder": "놓치면 안 될 포인트"
+    },
+    {
+      "key": "label_perks",
+      "label": "'한정 특전' 제목",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "한정 특전",
+      "placeholder": "한정 특전"
+    },
+    {
+      "key": "label_event",
+      "label": "'특별 이벤트' 카드 문구",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "특별 이벤트",
+      "placeholder": "특별 이벤트"
+    },
+    {
+      "key": "label_how_to",
+      "label": "'예약·구매 방법' 제목",
+      "type": "text",
+      "max": 12,
+      "userOnly": true,
+      "preset": "예약·구매 방법",
+      "placeholder": "예약·구매 방법"
+    },
+    {
+      "key": "label_notices",
+      "label": "'방문 시 유의사항' 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "방문 시 유의사항",
+      "placeholder": "방문 시 유의사항"
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent",
+      "tagField": "label_tag"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_heading",
+      "fallback": "놓치면 안 될 포인트"
+    },
+    {
+      "type": "panels",
+      "x": 72,
+      "y": 284,
+      "w": 936,
+      "bottom": 1172,
+      "gap": 26,
+      "densities": [
+        {
+          "pitch": 1.1,
+          "pad": 1.1,
+          "gap": 1.2,
+          "size": 1
+        },
+        {
+          "pitch": 1,
+          "pad": 1,
+          "gap": 1,
+          "size": 1
+        },
+        {
+          "pitch": 0.9,
+          "pad": 0.8,
+          "gap": 0.75,
+          "size": 0.94
+        },
+        {
+          "pitch": 0.82,
+          "pad": 0.65,
+          "gap": 0.55,
+          "size": 0.88
+        },
+        {
+          "pitch": 0.72,
+          "pad": 0.5,
+          "gap": 0.4,
+          "size": 0.84
+        }
+      ],
+      "heading": {
+        "font": "display",
+        "size": 32,
+        "color": "ink",
+        "icon": 36,
+        "iconFill": "accent",
+        "height": 50,
+        "gap": 10
+      },
+      "panels": [
+        {
+          "kind": "text",
+          "if": "extra_lines",
+          "fill": "soft",
+          "radius": 24,
+          "padX": 32,
+          "padY": 18,
+          "titleGap": 4,
+          "title": {
+            "field": "extra_label",
+            "fallback": "함께 있는 소식",
+            "font": "display",
+            "size": 26,
+            "color": "inkSoft"
+          },
+          "text": {
+            "field": "extra_lines",
+            "font": "body",
+            "size": 27,
+            "minSize": 18,
+            "color": "ink",
+            "maxLines": 2
+          }
+        },
+        {
+          "kind": "cards",
+          "heading": {
+            "icon": "gift",
+            "field": "label_perks",
+            "fallback": "한정 특전"
+          },
+          "field": "perks",
+          "event": {
+            "field": "event",
+            "labelField": "label_event",
+            "labelFallback": "특별 이벤트"
+          },
+          "card": {
+            "fill": "#FFE7EE",
+            "stroke": "#FFC8D7",
+            "lineWidth": 2,
+            "radius": 24,
+            "padX": 14,
+            "padY": 16,
+            "icon": 56,
+            "iconBg": "white",
+            "iconFill": "#FFC8D7",
+            "gap": 14,
+            "maxWidth": 440
+          },
+          "condition": {
+            "font": "body",
+            "size": 22,
+            "minSize": 16,
+            "color": "inkSoft"
+          },
+          "name": {
+            "font": "display",
+            "size": 30,
+            "minSize": 20,
+            "color": "ink",
+            "maxLines": 2
+          },
+          "eventName": {
+            "maxLines": 3
+          },
+          "iconRules": [
+            {
+              "icon": "camera",
+              "words": [
+                "포토",
+                "사진",
+                "촬영",
+                "네컷",
+                "인생샷"
+              ]
+            },
+            {
+              "icon": "sticker",
+              "words": [
+                "스티커",
+                "씰"
+              ]
+            },
+            {
+              "icon": "bag",
+              "words": [
+                "쇼핑백",
+                "가방",
+                "에코백",
+                "파우치",
+                "봉투"
+              ]
+            },
+            {
+              "icon": "letter",
+              "words": [
+                "엽서",
+                "편지",
+                "레터",
+                "카드"
+              ]
+            },
+            {
+              "icon": "badge",
+              "words": [
+                "배지",
+                "뱃지",
+                "키링",
+                "핀버튼",
+                "메달"
+              ]
+            },
+            {
+              "icon": "ticket",
+              "words": [
+                "쿠폰",
+                "할인",
+                "교환권",
+                "티켓",
+                "적립"
+              ]
+            },
+            {
+              "icon": "star",
+              "words": [
+                "추첨",
+                "럭키",
+                "룰렛",
+                "이벤트"
+              ]
+            }
+          ],
+          "defaultIcon": "gift"
+        },
+        {
+          "kind": "steps",
+          "heading": {
+            "icon": "ticket",
+            "field": "label_how_to",
+            "fallback": "예약·구매 방법"
+          },
+          "fill": "white",
+          "stroke": "ink",
+          "lineWidth": 3,
+          "radius": 28,
+          "padX": 22,
+          "padY": 20,
+          "field": "how_to",
+          "mode": "how_to_mode",
+          "note": "how_to_note",
+          "icon": 64,
+          "iconBg": "soft",
+          "iconFill": "white",
+          "arrowSpace": 34,
+          "arrow": "muted",
+          "choiceText": "또는",
+          "number": {
+            "fill": "#7C5CC4",
+            "color": "white"
+          },
+          "title": {
+            "font": "display",
+            "size": 28,
+            "minSize": 20,
+            "color": "ink"
+          },
+          "detail": {
+            "font": "body",
+            "size": 22,
+            "minSize": 16,
+            "color": "inkSoft",
+            "maxLines": 2
+          },
+          "noteText": {
+            "font": "body",
+            "size": 23,
+            "minSize": 17,
+            "color": "inkSoft"
+          },
+          "divider": "#E6DFEF",
+          "iconRules": [
+            {
+              "icon": "calendar",
+              "words": [
+                "예약",
+                "신청",
+                "사전",
+                "날짜",
+                "응모"
+              ]
+            },
+            {
+              "icon": "phone",
+              "words": [
+                "앱",
+                "온라인",
+                "링크",
+                "인스타",
+                "홈페이지",
+                "QR",
+                "카카오"
+              ]
+            },
+            {
+              "icon": "bag",
+              "words": [
+                "구매",
+                "결제",
+                "굿즈",
+                "쇼핑",
+                "계산"
+              ]
+            },
+            {
+              "icon": "store",
+              "words": [
+                "방문",
+                "입장",
+                "현장",
+                "매장",
+                "대기",
+                "번호표",
+                "줄"
+              ]
+            }
+          ],
+          "defaultIcon": "ticket"
+        },
+        {
+          "kind": "checks",
+          "heading": {
+            "icon": "info",
+            "field": "label_notices",
+            "fallback": "방문 시 유의사항"
+          },
+          "fill": "soft",
+          "radius": 28,
+          "padX": 32,
+          "padY": 16,
+          "field": "notices",
+          "rowHeight": 48,
+          "check": "#7C5CC4",
+          "text": {
+            "font": "body",
+            "size": 27,
+            "minSize": 20,
+            "color": "ink"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

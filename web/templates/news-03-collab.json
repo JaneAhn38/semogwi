@@ -1,0 +1,341 @@
+{
+  "id": "news-03-collab",
+  "contentType": "news",
+  "kind": "body",
+  "label": "자세히 보기 (콜라보)",
+  "purpose": "콜라보: 브랜드 × 캐릭터, 혜택과 구성",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "brand",
+      "label": "브랜드",
+      "type": "text",
+      "max": 20
+    },
+    {
+      "key": "character_name",
+      "label": "캐릭터",
+      "type": "text",
+      "max": 12
+    },
+    {
+      "key": "benefit",
+      "label": "혜택",
+      "type": "multiline",
+      "max": 60
+    },
+    {
+      "key": "items",
+      "label": "구성",
+      "type": "list",
+      "maxItems": 4,
+      "itemMax": 30
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "자세히 보기",
+      "placeholder": "자세히 보기"
+    },
+    {
+      "key": "label_kind",
+      "label": "종류 표시",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "콜라보",
+      "placeholder": "콜라보"
+    },
+    {
+      "key": "label_join",
+      "label": "브랜드·캐릭터 사이 기호",
+      "type": "text",
+      "max": 3,
+      "userOnly": true,
+      "preset": "×",
+      "placeholder": "×"
+    },
+    {
+      "key": "label_benefit",
+      "label": "'혜택' 제목",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "혜택",
+      "placeholder": "혜택"
+    },
+    {
+      "key": "label_items",
+      "label": "'구성' 제목",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "구성",
+      "placeholder": "구성"
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent",
+      "tagField": "label_tag"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_heading",
+      "fallback": "자세히 보기"
+    },
+    {
+      "type": "pill",
+      "field": "label_kind",
+      "fallback": "콜라보",
+      "x": 1007,
+      "y": 196,
+      "h": 54,
+      "align": "right",
+      "padX": 26,
+      "fill": "#C9D8F5",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "font": "display",
+      "size": 28,
+      "color": "ink",
+      "maxWidth": 230,
+      "minSize": 20
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 290,
+        "w": 936,
+        "h": 170
+      },
+      "radius": 40,
+      "fill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 100,
+        "y": 318,
+        "w": 380,
+        "h": 114
+      },
+      "font": "display",
+      "size": 52,
+      "color": "ink",
+      "align": "right",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "brand",
+      "minSize": 26
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 480,
+        "y": 318,
+        "w": 120,
+        "h": 114
+      },
+      "font": "display",
+      "size": 60,
+      "color": "ink",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_join",
+      "fallback": "×"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 600,
+        "y": 318,
+        "w": 380,
+        "h": 114
+      },
+      "font": "display",
+      "size": 52,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "character_name",
+      "minSize": 26
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 490,
+        "w": 936,
+        "h": 250
+      },
+      "radius": 32,
+      "fill": "white",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "if": "benefit"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 508,
+        "w": 300,
+        "h": 44
+      },
+      "font": "display",
+      "size": 30,
+      "color": "inkSoft",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_benefit",
+      "fallback": "혜택",
+      "if": "benefit"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 560,
+        "w": 856,
+        "h": 160
+      },
+      "font": "display",
+      "size": 42,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 2,
+      "field": "benefit",
+      "minSize": 26
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 770,
+        "w": 936,
+        "h": 380
+      },
+      "radius": 34,
+      "fill": "ink",
+      "if": "items"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 112,
+        "y": 790,
+        "w": 300,
+        "h": 48
+      },
+      "font": "display",
+      "size": 32,
+      "color": "accent",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_items",
+      "fallback": "구성",
+      "if": "items"
+    },
+    {
+      "type": "bullets",
+      "field": "items",
+      "x": 118,
+      "y": 884,
+      "pitch": 66,
+      "textX": 148,
+      "width": 820,
+      "maxItems": 4,
+      "bullet": "·",
+      "font": "body",
+      "size": 34,
+      "minSize": 24,
+      "color": "paper"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

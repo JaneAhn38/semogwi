@@ -9,6 +9,8 @@ DemoProvider는 사실 정보를 만들지 않습니다. 가격·일정·장소�
 import random
 from typing import Protocol
 
+from . import news
+
 THEMES = {
     "mellow-pink": {
         "label": "몽글 핑크", "bgFrom": "#FFE3EC", "bgTo": "#FFF4E8", "ink": "#4A2F40", "inkSoft": "#6B4A5E",
@@ -30,10 +32,14 @@ THEMES = {
 
 CONTENT_TYPES = {
     "character": "캐릭터 소개",
+    "news": "귀여운 소식",  # 팝업·굿즈·콜라보를 합친 가상 정보 유형 (app/news.py)
     "goods": "굿즈 판매",
     "popup": "팝업스토어",
     "collab": "콜라보",
 }
+# 예전 유형: 새로 만들기에서는 숨기고 예전 작업은 보기만 합니다 (2026-11-27, 귀여운 소식으로 합침)
+LEGACY_TYPES = ("goods", "popup", "collab")
+NEW_TYPES = tuple(t for t in CONTENT_TYPES if t not in LEGACY_TYPES)
 
 FRAMES = ["card-01", "card-02", "card-03", "card-04", "card-05"]
 IMAGE_LAYOUTS = ["image-top", "image-left", "text-top"]  # 이미지를 쓰는 카드
@@ -50,6 +56,7 @@ LAYOUT_LABELS = {
 
 _CARD_TITLES = {
     "character": ["이런 친구예요", "성격 포인트", "함께하는 크루", "더 알아보기"],
+    "news": ["한눈에 보기", "자세히 보기", "놓치면 안 될 포인트", "정리"],
     "goods": ["어떤 상품일까요", "눈여겨볼 점", "구성 살펴보기", "구매 전 확인"],
     "popup": ["어떤 행사일까요", "언제 어디서", "즐길 거리", "방문 전 확인"],
     "collab": ["어떤 콜라보일까요", "만나는 두 세계", "콜라보 상품", "참여 방법"],
@@ -130,6 +137,8 @@ class DemoProvider:
         return {"frame": frame, "role": _CARD_ROLES[index], "title": title, "body": body, "source": DEMO_SOURCE}
 
     def create_outline(self, job: dict) -> list[dict]:
+        if job["contentType"] == news.TYPE_ID and job.get("newsSetting"):
+            return news.demo_cards(job["newsSetting"])  # 귀여운 소식: 가상 설정 자료를 그대로 옮깁니다 (AI 없음)
         version = job["outline"]["version"] if job.get("outline") else 0
         return [self.create_outline_card(job, frame, version) for frame in FRAMES]
 

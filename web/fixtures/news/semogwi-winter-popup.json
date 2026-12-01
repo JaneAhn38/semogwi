@@ -1,0 +1,43 @@
+{
+  "_comment": "예시 설정 자료입니다. 캐릭터·장소·날짜·가격·브랜드는 모두 지어낸 가상 정보예요. 캐릭터 그림은 불러온 뒤 화면에서 올려 주세요.",
+  "name": "세모귀 프렌즈 겨울 팝업 (팝업 + 굿즈, 가상 정보)",
+  "setting": {
+    "infoType": "fictional",
+    "title": "세모귀 프렌즈 겨울 팝업",
+    "kinds": ["popup", "goods"],
+    "mainKind": "popup",
+    "characters": [
+      {"id": "semogwi-semo", "name": "세모", "intro": "귀여운 것을 보면 가장 먼저 달려가는 안내자", "species": "토끼", "personality": "호기심 많고 다정함", "features": "세모귀 프렌즈의 주인공 · △ 세모 마크 · 분홍색 · 키 약 25cm"},
+      {"id": "semogwi-nemo", "name": "네모", "intro": "정리와 수집을 좋아하는 세모의 든든한 친구", "species": "곰", "personality": "꼼꼼하고 믿음직함", "features": "□ 네모 마크 · 초록색 · 키 약 24cm"},
+      {"id": "semogwi-donggeurang", "name": "동그랭", "intro": "맛있는 것과 굴러다니는 걸 좋아하는 장난기 많은 친구", "species": "병아리", "personality": "밝고 에너지 넘침", "features": "○ 동그라미 마크 · 노란색 · 키 약 20cm"},
+      {"id": "semogwi-dia", "name": "다이아", "intro": "반짝이는 것과 꾸미는 걸 좋아하는 세련된 친구", "species": "고양이", "personality": "새침하지만 다정함", "features": "◇ 다이아 마크 · 보라색 · 키 약 23cm"},
+      {"id": "semogwi-byeori", "name": "별이", "intro": "언제나 다정하게 친구들을 챙기는 세모귀의 힐링 담당", "species": "강아지", "personality": "순하고 포근함", "features": "☆ 별 마크 · 하늘색 · 키 약 22cm"}
+    ],
+    "period": "2026.12.05 ~ 12.28",
+    "hours": "11:00 ~ 20:00",
+    "closed": "매주 월요일",
+    "place": {"name": "솜사탕몰 3층 구름홀", "address": "가상시 구름구 별빛로 12", "station": "별빛역", "exit": "2번 출구", "exitSide": "right", "walk": "도보 3분"},
+    "entry": "사전 예약 + 현장 대기",
+    "fee": "무료",
+    "event": "첫 방문 고객에게 세모 도형 스티커 증정",
+    "goods": [
+      {"name": "세모 인형 키링", "price": "15,000원", "type": "키링"},
+      {"name": "프렌즈 머그컵", "price": "18,000원", "type": "머그"},
+      {"name": "도형 스티커 팩", "price": "4,000원", "type": "스티커 5종"},
+      {"name": "별이 담요 쿠션", "price": "32,000원", "type": "쿠션"}
+    ],
+    "seller": "팝업 현장 · 세모귀 스토어(가상)",
+    "perks": [
+      {"condition": "3만 원 이상 구매 시", "name": "프렌즈 엽서"},
+      {"condition": "선착순 100명", "name": "도형 배지"}
+    ],
+    "howTo": [
+      {"title": "사전 예약", "detail": "채널 공지의 링크에서"},
+      {"title": "현장 대기", "detail": "입구에서 번호표 받기"}
+    ],
+    "howToMode": "choice",
+    "howToNote": "인형 키링은 1인 2개까지 구매할 수 있어요",
+    "notices": ["특전은 소진 시 종료", "주말은 대기가 길어요", "반려동물은 입장할 수 없어요"],
+    "channel": "@semogwi"
+  }
+}

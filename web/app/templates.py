@@ -19,11 +19,16 @@ from .provider import FRAMES
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 FORMAT = 3
-ENABLED_TYPES = {"character", "goods", "collab", "popup"}  # 템플릿을 쓰는 유형. 테스트에서 비워 기존 방식을 검사할 수 있습니다
+ENABLED_TYPES = {"character", "goods", "collab", "popup", "news"}  # 템플릿을 쓰는 유형. 테스트에서 비워 기존 방식을 검사할 수 있습니다
+# 렌더러(renderer.js ICONS)가 직접 그리는 아이콘 (이미지 파일·외부 다운로드 없음)
+ICONS = {"gift", "sticker", "bag", "letter", "camera", "badge", "ticket", "star", "calendar", "store", "phone", "info", "check",
+         "pin", "bookmark", "share", "instagram"}
+PANEL_LIST_KINDS = {"cards": {"type": "items", "subs": {"condition", "name"}}, "steps": {"type": "items", "subs": {"title", "detail"}},
+                    "checks": {"type": "list", "subs": set()}}
 FIELD_TYPES = {"text", "multiline", "list", "items", "pairs", "flag", "choice"}  # choice: 정해진 선택지 중 하나
 ITEM_FIELD_TYPES = {"text", "multiline"}
 ELEMENT_TYPES = {"header", "footer", "rect", "circle", "line", "text", "image", "rows", "chips", "pill", "bullets", "check", "asset", "star", "stack", "columns",
-                 "profile"}
+                 "profile", "badges", "map", "panels"}  # badges·map·panels: 귀여운 소식 (종류 배지, 가상 약도, 높이가 바뀌는 정보 상자 묶음)
 FREE = "free"  # 자유 구성 카드 (<유형>-free.json). card-02 ~ card-05에서 확보된 자료에 맞춰 AI가 고릅니다
 MULTILINE_MAX_LINES = 2
 DEMO_SOURCE = "출처: 데모 (실제 출처 아님)"
@@ -106,6 +111,35 @@ def field_active(tpl: dict, field: dict, values: dict) -> bool:
     return condition_met(tpl, values, field.get("if"))
 
 
+def _preset_texts(preset) -> list[str]:
+    """preset은 문구 하나 또는 {조건: 문구} (예: {"info=fictional": "가상 약도", "info=real": "찾아가는 길"})."""
+    texts = list(preset.values()) if isinstance(preset, dict) else [preset]
+    return texts if texts and all(isinstance(t, str) and t.strip() for t in texts) else []
+
+
+def with_presets(tpl: dict, fields: dict) -> dict:
+    """비어 있는 고정 문구 칸(preset)에 기본 문구를 넣습니다. 편집 화면에서 바로 고칠 수 있게 처음 만들 때 씁니다.
+    조건별 문구는 카드 값(예: 정보 종류)에 맞는 것을 고릅니다."""
+    out = dict(fields)
+    for field in tpl["fields"]:
+        preset = field.get("preset")
+        if preset is None or out.get(field["key"]):
+            continue
+        if isinstance(preset, dict):
+            preset = next((text for cond, text in preset.items() if condition_met(tpl, out, cond)), "")
+        out[field["key"]] = preset
+    return out
+
+
+def cards_with_presets(raw_cards: list[dict]) -> list[dict]:
+    """카드 필드를 템플릿 형식으로 정리하고, 카드 제목·이름표 같은 고정 문구 칸(preset)을 기본 문구로 채웁니다 (귀여운 소식)."""
+    out = []
+    for raw in raw_cards:
+        tpl = TEMPLATES[raw["template"]]
+        out.append({**raw, "fields": with_presets(tpl, clean_fields(tpl, raw["fields"]))})
+    return out
+
+
 def _check_template(tpl: dict, name: str) -> None:
     for key in ("id", "contentType", "kind", "label", "fonts", "palette", "fields", "images", "elements"):
         if key not in tpl:
@@ -126,6 +160,10 @@ def _check_template(tpl: dict, name: str) -> None:
             raise TemplateError(f"{name}: {field['key']}의 minItems·defaultItems·maxItems가 맞지 않아요")
         if field["type"] == "choice" and (not field.get("options") or field.get("default") not in {o["value"] for o in field["options"]}):
             raise TemplateError(f"{name}: {field['key']} 선택지와 기본값이 맞지 않아요")
+        # preset: 카드를 처음 만들 때 넣는 고정 문구 (사용자가 고칠 수 있는 제목·이름표). 사용자만 고치는 text 칸이어야 합니다
+        if "preset" in field and not (field["type"] == "text" and field.get("userOnly") and _preset_texts(field["preset"])
+                                      and all(len(t) <= field["max"] for t in _preset_texts(field["preset"]))):
+            raise TemplateError(f"{name}: {field['key']}의 preset은 글자 수 안의 문구이고, 사용자만 고치는 text 칸이어야 해요")
         # editor: list → 구성안에서 항목을 추가·삭제하는 편집기 (0개부터). verifyItems → 줄마다 조사 값과 대조할 조사 항목
         if field.get("editor") == "list" and not (field["type"] == "items" and field.get("maxItems", 0) >= 1):
             raise TemplateError(f"{name}: {field['key']}의 목록 편집기는 items 필드에만 쓸 수 있어요")
@@ -136,6 +174,8 @@ def _check_template(tpl: dict, name: str) -> None:
     for field in tpl["fields"]:
         if field.get("if") and not _condition_ok(field["if"], fields):
             raise TemplateError(f"{name}: {field['key']}의 조건이 잘못됐어요 ({field['if']})")
+        if isinstance(field.get("preset"), dict) and not all(_condition_ok(c, fields) for c in field["preset"]):
+            raise TemplateError(f"{name}: {field['key']}의 preset 조건이 잘못됐어요")
     # nextTeaser: 다음 캐릭터 예고 카드. 이름·힌트·공개 문구 칸은 사용자 입력 칸이고, 힌트·공개 문구에는 기본 문구가 있어야 합니다
     teaser = tpl.get("nextTeaser")
     if teaser and not (all(fields.get(teaser.get(k), {}).get("userOnly") for k in ("name", "hint", "reveal"))
@@ -158,7 +198,11 @@ def _check_template(tpl: dict, name: str) -> None:
         kind = el.get("type")
         if kind not in ELEMENT_TYPES:
             raise TemplateError(f"{name}: 알 수 없는 요소 {kind}")
-        paths = [el.get("field")] + [item["field"] for item in el.get("items", [])]
+        # tagField(머리 태그)·leftField(하단 안내)·prefixField(앞머리)·labelField(줄 이름표): 고정 문구를 바꾸는 편집 칸. 비면 원래 문구
+        paths = ([el.get("field"), el.get("tagField"), el.get("leftField"), el.get("prefixField")]
+                 + [p for item in el.get("items", []) for p in (item["field"], item.get("labelField"))])
+        if el.get("prefixField") and not (el.get("field") and el.get("prefix")):
+            raise TemplateError(f"{name}: prefixField는 field와 기본 prefix가 있는 글자 요소에만 쓸 수 있어요")
         for path in filter(None, paths):
             if not _path_ok(path, fields):
                 raise TemplateError(f"{name}: 없는 필드를 써요 ({path})")
@@ -166,6 +210,13 @@ def _check_template(tpl: dict, name: str) -> None:
             raise TemplateError(f"{name}: 없는 필드를 써요 ({el['if']})")
         if kind == "image" and el.get("slot") not in slots:
             raise TemplateError(f"{name}: 없는 이미지 자리를 그려요 ({el.get('slot')})")
+        # clipBox: 확대한 이미지가 자리 밖으로 나와도 되는 안전 영역. 이미지 자리를 감싸야 하고, 그 밖은 잘립니다
+        if el.get("clipBox"):
+            box, clip = el.get("box") or {}, el["clipBox"]
+            if (kind != "image" or not all(isinstance(clip.get(k), (int, float)) for k in ("x", "y", "w", "h"))
+                    or not (clip["x"] <= box.get("x", 0) and clip["y"] <= box.get("y", 0)
+                            and box.get("x", 0) + box.get("w", 0) <= clip["x"] + clip["w"] and box.get("y", 0) + box.get("h", 0) <= clip["y"] + clip["h"])):
+                raise TemplateError(f"{name}: clipBox는 이미지 요소에만 쓰고 이미지 자리를 감싸야 해요")
         # ifNoImage: 그 이미지 자리가 비어 있을 때만 그립니다 (예: 다음 캐릭터 이미지가 없으면 '?')
         if el.get("ifNoImage") and el["ifNoImage"] not in slots:
             raise TemplateError(f"{name}: 없는 이미지 자리를 조건으로 써요 ({el['ifNoImage']})")
@@ -192,6 +243,75 @@ def _check_template(tpl: dict, name: str) -> None:
                     raise TemplateError(f"{name}: profile의 {part}는 {field_type} 필드여야 해요")
             if not el.get("name") or not el.get("rows") or el.get("slot") not in slots:
                 raise TemplateError(f"{name}: profile에는 name·rows 필드와 이미지 자리가 있어야 해요")
+        if kind == "panels":
+            # 정보 상자 묶음: rows(이름표·내용 줄) / text(제목 + 내용) 상자를 위에서부터 쌓고, 내용이 없는 상자는 숨깁니다
+            if not all(isinstance(el.get(k), (int, float)) for k in ("x", "y", "w", "bottom")) or el["bottom"] <= el["y"] or not el.get("panels"):
+                raise TemplateError(f"{name}: panels에는 x·y·w·bottom과 상자 목록이 있어야 해요")
+            # densities(선택): 여유 → 촘촘 순서의 간격 비율 목록. 없으면 렌더러 기본값
+            if el.get("densities") is not None and not (isinstance(el["densities"], list) and el["densities"] and all(
+                    isinstance(d, dict) and all(isinstance(d.get(k), (int, float)) and d[k] > 0 for k in ("pitch", "pad", "gap", "size")) for d in el["densities"])):
+                raise TemplateError(f"{name}: panels의 densities는 pitch·pad·gap·size 비율 목록이어야 해요")
+            if el.get("spread") is not None and not (isinstance(el["spread"], dict) and isinstance(el["spread"].get("maxExtra", 0), (int, float))):
+                raise TemplateError(f"{name}: panels의 spread는 {{maxExtra, center}} 형식이어야 해요")
+            for panel in el["panels"]:
+                if panel.get("if") and not _condition_ok(panel["if"], fields):
+                    raise TemplateError(f"{name}: panels 상자의 조건이 잘못됐어요 ({panel['if']})")
+                if panel.get("kind") == "rows":
+                    used = [p for item in panel.get("items", []) for p in (item.get("field"), item.get("labelField"))]
+                    ok = panel.get("items") and all(item.get("field") and item.get("label") for item in panel["items"]) and panel.get("labelWidth") and panel.get("label") and panel.get("value")
+                elif panel.get("kind") == "text":
+                    # 제목은 편집 칸(field) 또는 고정 문구(fallback만). 내용(text.field)은 꼭 있어야 합니다
+                    used = [(panel.get("title") or {}).get("field"), (panel.get("text") or {}).get("field")]
+                    ok = used[1] and (panel.get("title") or {}).get("fallback")
+                elif panel.get("kind") == "map":
+                    # 약도 상자: 제목(정보 종류별 고정 문구) + 약도. 약도 칸은 map 요소와 같은 규칙
+                    m = panel.get("map") or {}
+                    used = [m.get(k) for k in ("station", "exit", "side", "walk", "place")]
+                    ok = (all((fields.get(m[k]) or {}).get("type") in ("text", "choice") for k in ("station", "exit", "side", "walk", "place") if m.get(k))
+                          and isinstance(panel.get("mapHeight"), (int, float)) and isinstance(panel.get("titleH"), (int, float))
+                          and all(t.get("text") and (not t.get("if") or _condition_ok(t["if"], fields)) for t in panel.get("titles", [])))
+                elif panel.get("kind") in PANEL_LIST_KINDS:
+                    # cards(아이콘 카드 격자) / steps(가로 단계) / checks(체크 목록): field는 정해진 하위 칸이 있는 목록
+                    kind_def = PANEL_LIST_KINDS[panel["kind"]]
+                    target = fields.get(panel.get("field")) or {}
+                    subs = {f["key"] for f in target.get("fields", [])}
+                    used = [panel.get("field"), (panel.get("heading") or {}).get("field"), panel.get("note"), panel.get("mode"),
+                            (panel.get("event") or {}).get("field"), (panel.get("event") or {}).get("labelField")]
+                    ok = (target.get("type") == kind_def["type"] and kind_def["subs"] <= subs
+                          and (not panel.get("mode") or (fields.get(panel["mode"]) or {}).get("type") == "choice")
+                          and all(r.get("icon") in ICONS and r.get("words") for r in panel.get("iconRules", []))
+                          and panel.get("defaultIcon", "gift") in ICONS and (panel.get("heading") or {}).get("icon", "gift") in ICONS)
+                elif panel.get("kind") == "iconrows":
+                    # 아이콘 + 내용 줄: 줄마다 아이콘과 필드
+                    used = [item.get("field") for item in panel.get("items", [])]
+                    ok = panel.get("items") and all(item.get("field") and item.get("icon") in ICONS for item in panel["items"]) and panel.get("value") and panel.get("rowHeight")
+                elif panel.get("kind") == "tiles":
+                    # 고정 안내 칸 (아이콘 · 제목 · 설명). 필드를 쓰지 않습니다
+                    used = []
+                    ok = panel.get("items") and all(it.get("icon") in ICONS and it.get("title") for it in panel["items"]) and panel.get("itemTitle") and panel.get("itemDetail")
+                elif panel.get("kind") == "lines":
+                    # 가운데 글줄: 고정 문구(text) 또는 필드(+기본 문구 fallback). 아이콘은 정해진 것만
+                    used = [it.get("field") for it in panel.get("items", [])]
+                    ok = panel.get("items") and all((it.get("text") or (it.get("field") and it.get("fallback"))) and it.get("font") and it.get("size")
+                                                    and it.get("icon", "gift") in ICONS for it in panel["items"])
+                else:
+                    raise TemplateError(f"{name}: panels 상자 종류는 rows, text, map, cards, steps, checks, iconrows, tiles, lines예요")
+                if panel.get("heading") and not panel["heading"].get("fallback"):
+                    raise TemplateError(f"{name}: panels 영역 제목에는 기본 문구(fallback)가 있어야 해요")
+                if not ok:
+                    raise TemplateError(f"{name}: panels {panel['kind']} 상자에 필요한 값이 없어요")
+                for path in filter(None, used):
+                    if not _path_ok(path, fields):
+                        raise TemplateError(f"{name}: 없는 필드를 써요 ({path})")
+        if kind == "badges" and (fields.get(el.get("field")) or {}).get("type") != "list":
+            raise TemplateError(f"{name}: badges는 list 필드여야 해요")
+        if kind == "map":
+            # 가상 약도: 역·출구·출구 방향·걸리는 시간·장소 칸 (모두 선택). 출구 방향은 left 또는 right
+            for part in ("station", "exit", "side", "walk", "place"):
+                if el.get(part) and (fields.get(el[part]) or {}).get("type") not in ("text", "choice"):
+                    raise TemplateError(f"{name}: map의 {part}는 text 또는 choice 필드여야 해요")
+            if not el.get("box"):
+                raise TemplateError(f"{name}: map에는 box가 있어야 해요")
         if (el.get("fallback") or el.get("prefix")) and not el.get("field"):
             raise TemplateError(f"{name}: fallback·prefix는 field가 있는 글자 요소에만 쓸 수 있어요")
         # fallback: 값이 비었을 때 보여 줄 기본 안내 문구. 고정 문구처럼 자리표시를 쓰면 안 됩니다

@@ -1,0 +1,367 @@
+{
+  "id": "news-03",
+  "contentType": "news",
+  "kind": "body",
+  "label": "자세히 보기 (팝업)",
+  "purpose": "팝업: 장소·주소·운영 기간·운영 시간·휴무·입장료, 입장 방식, 대표 이벤트(SPECIAL EVENT)",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "place",
+      "label": "장소",
+      "type": "text",
+      "max": 50
+    },
+    {
+      "key": "address",
+      "label": "주소",
+      "type": "text",
+      "max": 40
+    },
+    {
+      "key": "period",
+      "label": "운영 기간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "hours",
+      "label": "운영 시간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "closed",
+      "label": "휴무",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "fee",
+      "label": "입장료",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "entry",
+      "label": "입장 방식",
+      "type": "multiline",
+      "max": 40
+    },
+    {
+      "key": "event",
+      "label": "SPECIAL EVENT 내용",
+      "type": "multiline",
+      "max": 60,
+      "hint": "대표 이벤트나 한정 혜택 하나만 짧게. 비우면 핑크 상자를 숨겨요"
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_tag",
+      "label": "머리 태그",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "귀여운 소식",
+      "placeholder": "귀여운 소식"
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "자세히 보기",
+      "placeholder": "자세히 보기"
+    },
+    {
+      "key": "label_kind",
+      "label": "종류 표시",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "팝업",
+      "placeholder": "팝업"
+    },
+    {
+      "key": "label_place",
+      "label": "'장소' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "장소",
+      "placeholder": "장소"
+    },
+    {
+      "key": "label_address",
+      "label": "'주소' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "주소",
+      "placeholder": "주소"
+    },
+    {
+      "key": "label_period",
+      "label": "'운영 기간' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "운영 기간",
+      "placeholder": "운영 기간"
+    },
+    {
+      "key": "label_hours",
+      "label": "'운영 시간' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "운영 시간",
+      "placeholder": "운영 시간"
+    },
+    {
+      "key": "label_closed",
+      "label": "'휴무' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "휴무",
+      "placeholder": "휴무"
+    },
+    {
+      "key": "label_fee",
+      "label": "'입장료' 이름표",
+      "type": "text",
+      "max": 6,
+      "userOnly": true,
+      "preset": "입장료",
+      "placeholder": "입장료"
+    },
+    {
+      "key": "label_entry",
+      "label": "'입장 방식' 제목",
+      "type": "text",
+      "max": 10,
+      "userOnly": true,
+      "preset": "입장 방식",
+      "placeholder": "입장 방식"
+    },
+    {
+      "key": "label_event",
+      "label": "'SPECIAL EVENT' 제목",
+      "type": "text",
+      "max": 20,
+      "userOnly": true,
+      "preset": "SPECIAL EVENT",
+      "placeholder": "SPECIAL EVENT"
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent",
+      "tagField": "label_tag"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_heading",
+      "fallback": "자세히 보기"
+    },
+    {
+      "type": "pill",
+      "field": "label_kind",
+      "fallback": "팝업",
+      "x": 1007,
+      "y": 196,
+      "h": 54,
+      "align": "right",
+      "padX": 26,
+      "fill": "#BFE6D5",
+      "stroke": "ink",
+      "lineWidth": 3,
+      "font": "display",
+      "size": 28,
+      "color": "ink",
+      "maxWidth": 230,
+      "minSize": 20
+    },
+    {
+      "type": "panels",
+      "x": 72,
+      "y": 290,
+      "w": 936,
+      "bottom": 1172,
+      "gap": 22,
+      "panels": [
+        {
+          "kind": "rows",
+          "fill": "white",
+          "stroke": "ink",
+          "lineWidth": 3,
+          "radius": 32,
+          "padX": 40,
+          "padY": 26,
+          "rowHeight": 70,
+          "labelWidth": 190,
+          "divider": "soft",
+          "items": [
+            {
+              "label": "장소",
+              "field": "place",
+              "labelField": "label_place"
+            },
+            {
+              "label": "주소",
+              "field": "address",
+              "labelField": "label_address"
+            },
+            {
+              "label": "운영 기간",
+              "field": "period",
+              "labelField": "label_period"
+            },
+            {
+              "label": "운영 시간",
+              "field": "hours",
+              "labelField": "label_hours"
+            },
+            {
+              "label": "휴무",
+              "field": "closed",
+              "labelField": "label_closed"
+            },
+            {
+              "label": "입장료",
+              "field": "fee",
+              "labelField": "label_fee"
+            }
+          ],
+          "label": {
+            "font": "display",
+            "size": 30,
+            "color": "inkSoft"
+          },
+          "value": {
+            "font": "display",
+            "size": 36,
+            "minSize": 22,
+            "color": "ink"
+          }
+        },
+        {
+          "kind": "text",
+          "if": "entry",
+          "fill": "ink",
+          "radius": 32,
+          "padX": 40,
+          "padY": 26,
+          "title": {
+            "field": "label_entry",
+            "fallback": "입장 방식",
+            "font": "display",
+            "size": 30,
+            "color": "accent"
+          },
+          "text": {
+            "field": "entry",
+            "font": "display",
+            "size": 42,
+            "minSize": 28,
+            "color": "paper",
+            "maxLines": 2
+          }
+        },
+        {
+          "kind": "text",
+          "if": "event",
+          "fill": "#FFE7EE",
+          "stroke": "#FFB3C8",
+          "lineWidth": 3,
+          "radius": 32,
+          "padX": 40,
+          "padY": 26,
+          "title": {
+            "field": "label_event",
+            "fallback": "SPECIAL EVENT",
+            "font": "display",
+            "size": 30,
+            "color": "#B23A66"
+          },
+          "text": {
+            "field": "event",
+            "font": "display",
+            "size": 36,
+            "minSize": 24,
+            "color": "ink",
+            "maxLines": 2
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 73,
+        "y": 1192,
+        "w": 934,
+        "h": 36
+      },
+      "font": "body",
+      "size": 22,
+      "color": "muted",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}

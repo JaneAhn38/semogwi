@@ -1,0 +1,286 @@
+{
+  "id": "news-05",
+  "contentType": "news",
+  "kind": "body",
+  "label": "정리",
+  "purpose": "마무리: 팝업 방문 정보(운영 기간·장소), 저장·공유 안내, 세모귀 계정 홍보",
+  "fonts": {
+    "display": "Jua",
+    "body": "Gowun Dodum"
+  },
+  "palette": {
+    "bg": "#FFF8F0",
+    "ink": "#2E2A35",
+    "inkSoft": "#5A5463",
+    "muted": "#8A8494",
+    "accent": "#D9CCF5",
+    "soft": "#EFE9FB",
+    "white": "#FFFFFF",
+    "paper": "#FFF8F0"
+  },
+  "fields": [
+    {
+      "key": "period",
+      "label": "운영 기간",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "place",
+      "label": "장소",
+      "type": "text",
+      "max": 50
+    },
+    {
+      "key": "channel",
+      "label": "계정명",
+      "type": "text",
+      "max": 30
+    },
+    {
+      "key": "info",
+      "label": "정보 종류",
+      "type": "choice",
+      "default": "fictional",
+      "hidden": true,
+      "options": [
+        {
+          "value": "fictional",
+          "label": "가상 정보"
+        },
+        {
+          "value": "real",
+          "label": "실제 정보"
+        }
+      ]
+    },
+    {
+      "key": "label_heading",
+      "label": "카드 제목",
+      "type": "text",
+      "max": 14,
+      "userOnly": true,
+      "preset": "우리 팝업에서 만나요!",
+      "placeholder": "우리 팝업에서 만나요!"
+    },
+    {
+      "key": "promo",
+      "label": "마무리 홍보 문구",
+      "type": "text",
+      "max": 24,
+      "userOnly": true,
+      "preset": "더 많은 귀여운 소식이 궁금하다면?",
+      "placeholder": "더 많은 귀여운 소식이 궁금하다면?"
+    }
+  ],
+  "images": [],
+  "elements": [
+    {
+      "type": "header",
+      "tag": "귀여운 소식",
+      "tagFill": "accent"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 72,
+        "y": 178,
+        "w": 700,
+        "h": 84
+      },
+      "font": "display",
+      "size": 64,
+      "color": "ink",
+      "align": "left",
+      "valign": "middle",
+      "maxLines": 1,
+      "field": "label_heading",
+      "fallback": "우리 팝업에서 만나요!"
+    },
+    {
+      "type": "panels",
+      "x": 72,
+      "y": 284,
+      "w": 936,
+      "bottom": 1146,
+      "gap": 26,
+      "densities": [
+        {
+          "pitch": 1.1,
+          "pad": 1.1,
+          "gap": 1.2,
+          "size": 1
+        },
+        {
+          "pitch": 1,
+          "pad": 1,
+          "gap": 1,
+          "size": 1
+        },
+        {
+          "pitch": 0.9,
+          "pad": 0.85,
+          "gap": 0.8,
+          "size": 0.95
+        }
+      ],
+      "spread": {
+        "maxExtra": 34,
+        "center": true
+      },
+      "panels": [
+        {
+          "kind": "iconrows",
+          "fill": "accent",
+          "radius": 36,
+          "padX": 40,
+          "padY": 24,
+          "title": {
+            "text": "팝업 방문 정보",
+            "font": "display",
+            "size": 28,
+            "color": "inkSoft"
+          },
+          "items": [
+            {
+              "icon": "calendar",
+              "field": "period"
+            },
+            {
+              "icon": "pin",
+              "field": "place"
+            }
+          ],
+          "rowHeight": 64,
+          "icon": 48,
+          "iconBg": "white",
+          "iconFill": "accent",
+          "value": {
+            "font": "display",
+            "size": 36,
+            "minSize": 24,
+            "color": "ink",
+            "maxLines": 2
+          }
+        },
+        {
+          "kind": "tiles",
+          "fill": "#FFE7EE",
+          "stroke": "#FFC8D7",
+          "lineWidth": 2,
+          "radius": 36,
+          "padX": 40,
+          "padY": 26,
+          "title": {
+            "text": "귀여운 순간을 놓치지 마세요!",
+            "font": "display",
+            "size": 34,
+            "color": "ink"
+          },
+          "items": [
+            {
+              "icon": "bookmark",
+              "title": "저장하기",
+              "detail": "방문 전에 다시 보기"
+            },
+            {
+              "icon": "share",
+              "title": "공유하기",
+              "detail": "함께 갈 친구에게"
+            }
+          ],
+          "icon": 72,
+          "iconBg": "white",
+          "iconFill": "#FFC8D7",
+          "gap": 56,
+          "divider": "#FFC8D7",
+          "itemTitle": {
+            "font": "display",
+            "size": 30,
+            "color": "ink"
+          },
+          "itemDetail": {
+            "font": "body",
+            "size": 24,
+            "color": "inkSoft"
+          }
+        },
+        {
+          "kind": "lines",
+          "lineGap": 10,
+          "items": [
+            {
+              "text": "세상의 모든 귀여운 것들",
+              "font": "body",
+              "size": 26,
+              "color": "inkSoft"
+            },
+            {
+              "text": "세모귀",
+              "font": "display",
+              "size": 64,
+              "color": "ink"
+            },
+            {
+              "field": "channel",
+              "fallback": "@semogwi",
+              "icon": "instagram",
+              "iconFill": "white",
+              "font": "display",
+              "size": 32,
+              "color": "ink",
+              "pill": {
+                "fill": "accent",
+                "h": 62,
+                "padX": 28
+              }
+            },
+            {
+              "field": "promo",
+              "fallback": "더 많은 귀여운 소식이 궁금하다면?",
+              "font": "body",
+              "size": 26,
+              "color": "inkSoft"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "rect",
+      "box": {
+        "x": 72,
+        "y": 1166,
+        "w": 936,
+        "h": 58
+      },
+      "radius": 29,
+      "fill": "soft",
+      "stroke": "accent",
+      "lineWidth": 2,
+      "if": "info=fictional"
+    },
+    {
+      "type": "text",
+      "box": {
+        "x": 96,
+        "y": 1166,
+        "w": 888,
+        "h": 58
+      },
+      "font": "body",
+      "size": 23,
+      "color": "inkSoft",
+      "align": "center",
+      "valign": "middle",
+      "maxLines": 1,
+      "text": "※ 본 콘텐츠는 프로젝트를 위해 제작한 가상의 캐릭터와 가상 정보입니다.",
+      "minSize": 18,
+      "if": "info=fictional"
+    },
+    {
+      "type": "footer",
+      "left": "{source}"
+    }
+  ]
+}
