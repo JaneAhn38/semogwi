@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Black+Han+Sans&family=Gaegu:wght@700&family=Sunflower:wght@500&family=Gowun+Batang&family=Noto+Sans+KR:wght@400;700&display=swap">
   <!-- 카드 글꼴(Jua, Gowun Dodum)은 로컬 파일이라 인터넷 없이도 그려집니다. 나머지는 예전 AI 디자인 작업용 -->
   <link rel="stylesheet" href="/fonts/fonts.css?v=11">
-  <link rel="stylesheet" href="/styles.css?v=23">
+  <link rel="stylesheet" href="/styles.css?v=29">
+<link rel="stylesheet" href="/instagram.css?v=2">
 </head>
 <body>
   <header class="site-header">
@@ -55,6 +56,7 @@
 
         <!-- 귀여운 소식: 소식 정보 양식 (news-form.js가 그림, 실제 정보 / 가상 정보 선택). 주제·참고 URL·참고 자료 대신 씁니다 -->
         <fieldset id="news-field" class="field news-field" aria-label="귀여운 소식 정보" hidden>
+          <div id="news-library" class="news-library"></div>
           <div id="news-form"></div>
         </fieldset>
 
@@ -107,6 +109,7 @@
             <small>PNG, JPG, WebP · 한 장에 10MB까지</small>
           </label>
           <small class="hint">올리면 오른쪽에서 배경 제거와 출처를 정할 수 있어요.</small>
+          <small id="crew-photo-hint" class="hint">캐릭터 소개는 메인 캐릭터 사진만 올려도 진행할 수 있어요. 크루 사진은 구성안 단계의 카드 4 사진 칸에서 크루별로 넣을 수 있어요.</small>
         </div>
 
         <p id="form-error" class="error" role="alert" hidden></p>
@@ -313,6 +316,7 @@
         <ul id="download-list" class="download-list"></ul>
         <div class="actions">
           <button id="download-zip" class="btn btn-primary" type="button">5장 ZIP으로 받기</button>
+          <button id="instagram-open" class="btn btn-ghost ig-open" type="button" aria-haspopup="dialog" disabled>인스타그램 게시</button>
         </div>
       </section>
 
@@ -363,6 +367,9 @@
   <script src="/zip.js?v=11"></script>
   <script src="/dropzone.js?v=1"></script>
   <script src="/news-form.js?v=13"></script>
-  <script src="/app.js?v=27"></script>
+  <script src="/app.js?v=36"></script>
+<script src="/news-library.js?v=1"></script>
+<!-- 인스타그램 게시 화면 (app.js의 SemogwiCards를 씀). 실제 게시는 SemogwiInstagramApi 어댑터가 맡고, 지금은 Mock -->
+<script src="/instagram.js?v=3"></script>
 </body>
 </html>

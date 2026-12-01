@@ -39,7 +39,7 @@ MODELS = {
     "isnet-general-use": "실물 사진·굿즈",
     "isnet-anime": "캐릭터 그림",
     "u2net": "사진 (가벼운 모델)",
-    "bria-rmbg": "고품질 (느림, 1~2분)",
+    "bria-rmbg": "고품질 (느림, 수 분 소요)",
 }
 AUTO_ORDER = ["isnet-general-use", "isnet-anime", "u2net", "bria-rmbg"]  # bria는 마지막 수단 (느리고 메모리를 많이 씀)
 DEFAULT_MODEL = AUTO
