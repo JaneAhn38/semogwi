@@ -101,6 +101,7 @@ def _normalize(job: dict) -> dict:
     job.setdefault("format", 1)
     job.setdefault("slotImages", None)
     job.setdefault("slotIdentities", {})  # 친구 칸 사진의 캐릭터 이름 확인 기록 (app/friends.py)
+    job.setdefault("crewImages", None)  # 크루별 사진 (app/friend_pick.py). None이면 예전 작업: 사진 칸 번호로만 잇습니다
     job.setdefault("templateSet", None)  # 없으면 예전 형식 3(표지 + 본문 반복) 또는 기존 방식
     job.setdefault("typeSource", "user")
     job.setdefault("notes", "")
@@ -815,6 +816,8 @@ def pick_friends(job_id: str, names: list[str]) -> dict:
         raise JobConflict(str(e)) from None
     if job["state"] == "waiting_outline":
         return _repick_friends(job, names)
+    if not friend_pick.tracking(job):
+        job["crewImages"] = {}  # 이제부터 크루 사진을 크루 id로 잇습니다 (구성안의 크루 사진 칸에 넣은 사진이 그 캐릭터를 따라감)
     friend_pick.choose(job, names)
     _set_step(job, "outline", "active")
     job.update(state="running", error=None)
@@ -824,6 +827,76 @@ def pick_friends(job_id: str, names: list[str]) -> dict:
         return job
     _start(job_id, _ai_pick_then_compose(job_id))
     return job
+
+
+# ---------- 크루별 사진 연결 (2026-12-01) ----------
+# 크루 사진은 구성안의 card-04 사진 칸(friend_image_N = N번째 크루)에서 넣습니다. 넣은 사진은 crewImages[crewId]에도 기록해,
+# '크루 다시 고르기'로 순서를 바꾸거나 뺐다가 다시 골라도 칸 번호가 아니라 그 캐릭터를 따라가게 합니다.
+def _outline_card_or_none(job: dict, frame: str) -> dict | None:
+    return next((c for c in (job.get("outline") or {}).get("cards", []) if c["frame"] == frame), None)
+
+
+def _crew_slot_keys(job: dict) -> list[str]:
+    """card-04 크루 사진 칸 (번호 순서). 크루 카드가 아니면 빈 목록."""
+    card = _outline_card_or_none(job, friend_pick.FRAME)
+    if not card or card.get("template") != friend_pick.TEMPLATE or friend_pick.FRAME not in friends.frames(job):
+        return []
+    return [s["key"] for s in friends.slots(job, friend_pick.FRAME, card)]
+
+
+def _place_crew_images(job: dict) -> list:
+    """크루 사진을 card-04 사진 칸에 id로 넣습니다 (N번 칸 = N번째 크루의 사진, 없으면 빈 칸).
+
+    같은 사진이 다른 칸에 있었으면 그 값(원본/누끼, 크기·위치)을 그대로 옮기고, 새 사진은 그 이미지의 기본 설정을 씁니다.
+    돌려주는 값: AI로 사진 속 캐릭터를 확인할 목록 (저장한 뒤 _start_identify)
+    """
+    names = friend_pick.chosen(job)
+    if not friend_pick.tracking(job) or not names:
+        return []
+    keys = _crew_slot_keys(job)
+    if not keys:
+        return []
+    _ensure_slot_images(job)
+    current = job["slotImages"][friend_pick.FRAME]
+    placed = {image["assetId"]: image for image in current.values() if image}
+    changed = []
+    for n, key in enumerate(keys):
+        record = friend_pick.crew_image(job, names[n]) if n < len(names) else None
+        want = None
+        if record and _usable(job, {"assetId": record["assetId"], "variant": "original"}):
+            before = placed.get(record["assetId"])
+            if before and _usable(job, before):
+                want = dict(before)
+            else:
+                want = _slot_image(record["assetId"], _variant_for(_asset(job, record["assetId"])))
+        if current.get(key) != want:
+            current[key] = want
+            changed.append(key)
+    if not changed:
+        return []
+    pending, _rewrite = _on_slots_changed(job, {friend_pick.FRAME: changed})
+    return pending
+
+
+def _record_crew_from_slots(job: dict) -> None:
+    """구성안의 크루 사진 칸에서 사진을 바꾸면 그 칸의 크루(같은 번호)의 사진 기록도 바꿉니다."""
+    if not friend_pick.tracking(job):
+        return
+    names = friends.listed_names(job, friend_pick.FRAME)
+    slots = (job.get("slotImages") or {}).get(friend_pick.FRAME) or {}
+    for n, key in enumerate(_crew_slot_keys(job)):
+        name = friend_pick.clean_name(names[n]) if n < len(names) else ""
+        if not name:
+            continue
+        image = slots.get(key)
+        friend_pick.set_crew_image(job, name, image["assetId"] if image else None, "card")
+
+
+def _drop_crew_images(job: dict) -> None:
+    """뺐거나 '허가 안 됨'으로 바꾼 이미지는 크루 사진에서도 끊습니다."""
+    for key, record in list((job.get("crewImages") or {}).items()):
+        if not _usable(job, {"assetId": record.get("assetId"), "variant": "original"}):
+            job["crewImages"].pop(key)
 
 
 def _save_friend_version(job: dict) -> None:
@@ -870,6 +943,9 @@ def _repick_friends(job: dict, names: list[str]) -> dict:
     """구성안 단계의 '친구 다시 고르기': 새로 고른 친구를 조사하고 card-04만 다시 씁니다."""
     if job["outline"].get("approved"):
         _revoke_outline(job)
+    if not friend_pick.tracking(job):
+        job["crewImages"] = {}
+        _record_crew_from_slots(job)  # 예전 작업: 지금 칸의 사진을 먼저 크루별로 옮겨 둡니다 (다시 고른 뒤에도 그 캐릭터를 따라감)
     previous = friend_pick.chosen(job) or friends.listed_names(job, friend_pick.FRAME)
     friend_pick.choose(job, names)
     friends.remember(job, [n for n in previous if n not in names])  # 빠진 친구는 이후 문구에 다시 나오면 막습니다
@@ -920,8 +996,12 @@ def _repick_friends(job: dict, names: list[str]) -> dict:
 def _remap_after_pick(job: dict) -> None:
     """다시 고르면 친구가 바뀌므로 친구 칸 사진은 그 자리(N번 사진 = N번째 친구)에 그대로 두고 확인 기록만 맞춥니다.
 
-    고른 인원보다 뒤 칸의 사진은 카드에 보이지 않습니다 (templates.active_slots)."""
+    고른 인원보다 뒤 칸의 사진은 카드에 보이지 않습니다 (templates.active_slots).
+    크루 사진을 등록한 작업(crewImages)은 번호가 아니라 크루 id로 사진을 다시 넣습니다 (순서를 바꾸거나 다시 골라도 그 크루를 따라감).
+    """
     _ensure_slot_images(job)
+    if friend_pick.tracking(job):
+        _start_identify(job["id"], _place_crew_images(job))  # 저장은 부른 쪽이 바로 합니다 (확인 작업은 그 뒤에 실행)
     friends.sync(job)
 
 
@@ -1171,7 +1251,8 @@ def add_asset(job_id: str, asset: dict) -> dict:
     return job
 
 
-def update_asset(job_id: str, asset_id: str, rights: str | None, source: str | None, use_variant: str | None) -> dict:
+def update_asset(job_id: str, asset_id: str, rights: str | None, source: str | None, use_variant: str | None,
+                 cutout_model: str | None = None) -> dict:
     job = _require_job(job_id)
     _ensure_not_running(job)
     asset = _asset(job, asset_id)
@@ -1182,6 +1263,9 @@ def update_asset(job_id: str, asset_id: str, rights: str | None, source: str | N
     if use_variant == "cutout" and not _has_cutout(asset):
         raise JobConflict("아직 배경을 제거한 이미지가 없어요")
     asset.update(rights=new_rights, source=new_source)
+    if cutout_model:
+        # 사진 칸에서 고른 배경 제거 모델 (자동 / 고품질). 선택만 저장하고, 실행은 start_cutout. 카드 그림은 바뀌지 않아 승인도 그대로
+        asset["cutoutModel"] = cutout_model
     if use_variant and use_variant != asset["useVariant"]:
         asset["useVariant"] = use_variant
         _apply_variant(job, asset_id, use_variant)  # 배경 제거 ON/OFF: 원본을 직접 고른 자리는 그대로 둡니다
@@ -1213,6 +1297,7 @@ def _usable(job: dict, image: dict) -> bool:
 
 def _drop_unusable_images(job: dict) -> None:
     """쓸 수 없게 됐거나 뺀 이미지를 카드에서 내립니다. 그 카드가 바뀌므로 디자인 승인을 해제합니다."""
+    _drop_crew_images(job)
     if templates.is_template_job(job):
         before = json.loads(json.dumps(job.get("slotImages") or {}))
         if _drop_slot_images(job):
@@ -1573,6 +1658,7 @@ def _make_outline(job: dict) -> None:
     _ensure_slot_images(job)
     _news_slot_images(job)
     friends.sync(job)
+    _start_identify(job["id"], _place_crew_images(job))  # 등록한 크루 사진을 card-04 칸에 넣습니다 (저장은 부른 쪽이 바로 함)
     # 귀여운 소식은 데모에서도 설정 자료 대조·브랜드 경고를 합니다 (조사 출처 검사는 없음)
     job["outline"]["issues"] = _issues(job) if job["contentType"] == news.TYPE_ID else _base_issues(job, cards)
 
@@ -1695,6 +1781,7 @@ def _apply_outline_result(job: dict, result: dict) -> None:
     _ensure_slot_images(job)
     _news_slot_images(job)
     friends.sync(job)
+    _start_identify(job["id"], _place_crew_images(job))  # 등록한 크루 사진을 card-04 칸에 넣습니다 (저장은 부른 쪽이 바로 함)
     clear_unsupported(job)  # AI가 조사에 없는 날짜·가격·장소 등을 써 넣었으면 비우고 알립니다
     job["outline"]["issues"] = _issues(job)
     _set_step(job, "outline", "done")
@@ -2140,6 +2227,8 @@ def edit_outline_card(job_id: str, frame: str, values: dict) -> dict:
     card.pop("checkMarks", None)  # 예전 '확인 필요' 표시는 더 쓰지 않습니다
     card.pop("cleared", None)
     friends.sync(job)  # 옮겨진 사진의 확인 기록을 맞춥니다 (친구 이름은 사용자가 고친 그대로)
+    if frame == friend_pick.FRAME:
+        _record_crew_from_slots(job)  # 크루를 지우거나 순서를 바꿔 옮겨진 사진도 크루별 기록에 맞춥니다
     job["outline"]["issues"] = _issues(job)
     _revoke_outline(job)
     save(job)
@@ -2668,6 +2757,7 @@ def slot_suggestions(job: dict) -> dict:
     if not current:
         return {}
     used = {i["assetId"] for slots in current.values() for i in slots.values() if i}
+    used |= {r.get("assetId") for r in (job.get("crewImages") or {}).values()}  # 다른 크루에 이어진 사진은 추천하지 않습니다
     queue = [a for a in _visible(job) if usable_asset(a) and a["id"] not in used]
     suggestions = {}
     for frame in FRAMES:
@@ -2756,6 +2846,8 @@ def _on_slots_changed(job: dict, changed: dict[str, list[str]]) -> tuple[list, l
             touched.append(frame)
             pending += _reset_identities(job, frame, identify)
     rewrite = []  # 사진은 친구 이름을 바꾸지 않아 다시 쓸 카드가 없습니다 (친구 다시 고르기에서 씀)
+    if friend_pick.FRAME in touched:
+        _record_crew_from_slots(job)  # 크루 사진 칸을 바꾸면 그 크루의 사진 기록도 맞춥니다
     if touched and job.get("outline"):
         friends.sync(job)
         if job["outline"]["approved"]:

@@ -706,7 +706,7 @@
         await action("friends/pick", jsonInit("POST", { names: chosen }));
         if (!$("action-error").hidden) return;
         repickOpen = false;
-        renderOutline();
+        if (job.outline) renderOutline(); // 처음 고를 때는 아직 구성안이 없습니다
         renderFriendPick();
       } });
     const again = el("button", { class: "btn btn-ghost", type: "button", dataset: { pickRecommend: "1" },
@@ -1248,6 +1248,7 @@
   function applyNewsMode() {
     const news = isNewsSelected();
     $("news-field").hidden = !news || !newsForm;
+    $("crew-photo-hint").hidden = news; // 캐릭터 소개: 메인 사진만 올려도 되고, 크루 사진은 구성안의 카드 4 사진 칸에서 넣음
     for (const id of ["topic-field", "url-field", "notes-field"]) $(id).hidden = news;
     if (news) $("research-field").hidden = true; // 조사 자료 보관함은 웹 조사 유형에서만 씁니다
     if (newsForm) newsForm.setDisabled(Boolean(job && job.state !== "draft"));
@@ -1793,6 +1794,59 @@
     return el("div", { class: "image-compare slot-compare" }, figure("원본", original), figure("배경 제거", cutoutView, "is-cutout"));
   }
 
+  // 캐릭터 소개 사진 칸의 배경 제거 모델: 자동 / 고품질 두 가지만 (이미지 준비 화면의 선택지는 그대로, 2026-12-01).
+  // 고른 모델은 사진에 저장하고(PATCH assets/{id} cutoutModel, 새로고침해도 유지), 실행은 기존 배경 제거 API를 씁니다.
+  // 다시 처리하다 실패해도 서버가 이전 결과를 지우지 않습니다. 귀여운 소식 칸은 예전처럼 자동으로만 실행합니다.
+  const SLOT_CUTOUT_MODELS = [["auto", "자동 (사진·그림 판별)"], ["bria-rmbg", "고품질 (느림, 수 분 소요)"]];
+  const slotCutoutStarting = new Set(); // 실행 요청을 보낸 이미지 (응답 전에 다시 누르지 못하게)
+  const cutoutModelsHere = () => Boolean(job) && job.contentType === "character" && isTemplateJob();
+  const cutoutModelOf = (asset) => (cutoutModelsHere() && SLOT_CUTOUT_MODELS.some(([id]) => id === asset.cutoutModel) ? asset.cutoutModel : "auto");
+  const cutoutModelLabel = (id) => (SLOT_CUTOUT_MODELS.find(([m]) => m === id) || [id, ((options.cutout.models || []).find((m) => m.id === id) || {}).label || id])[1];
+
+  async function startSlotCutout(asset, model) {
+    if (slotCutoutStarting.has(asset.id) || isProcessing(asset)) return;
+    slotCutoutStarting.add(asset.id);
+    try {
+      await slotAction(`assets/${asset.id}/cutout`, jsonInit("POST", { model }));
+    } finally {
+      slotCutoutStarting.delete(asset.id);
+    }
+  }
+
+  function slotCutoutModel(frame, slot, current, asset) {
+    const info = asset.cutout || {};
+    const processing = isProcessing(asset);
+    const failed = !processing && info.status === "failed";
+    if (current.variant !== "cutout" && !processing && !failed) return null; // 배경 제거 ON일 때(또는 처리 중·실패 안내) 보입니다
+    const model = cutoutModelOf(asset);
+    const installed = new Set((options.cutout.models || []).map((m) => m.id));
+    const lock = processing || !options.cutout.available;
+    const id = `${frame}:${slot.key}`;
+    const locked = lock ? "true" : ""; // 다른 작업이 끝나 버튼을 다시 켤 때(setBusy)도 처리 중에는 꺼 둡니다
+    const select = el("select", { "aria-label": `${frame} ${slot.label} 배경 제거 모델`, dataset: { slotModel: id, locked }, disabled: lock,
+      onchange: (e) => slotAction(`assets/${asset.id}`, jsonInit("PATCH", { cutoutModel: e.target.value })) },
+      ...SLOT_CUTOUT_MODELS.map(([value, label]) => el("option", { value, selected: value === model, disabled: !installed.has(value),
+        textContent: installed.has(value) ? label : `${label} · 설치 안 됨` })));
+    const run = el("button", { class: "btn btn-ghost btn-small", type: "button", disabled: lock || !installed.has(model),
+      dataset: { slotCutoutRun: id, locked: lock || !installed.has(model) ? "true" : "" },
+      textContent: processing ? "처리 중…" : failed ? "다시 시도" : hasCutout(asset) ? "이 모델로 다시 처리" : "배경 제거 실행",
+      onclick: (e) => { e.currentTarget.disabled = true; startSlotCutout(asset, model); } });
+    let status;
+    if (processing) {
+      const running = info.pendingModel || model;
+      status = el("small", { class: "cutout-status", role: "status" }, el("span", { class: "spinner", "aria-hidden": "true" }),
+        `배경을 지우고 있어요 (${cutoutModelLabel(running)})${running === "bria-rmbg" ? ". 수 분 걸릴 수 있어요" : ""}`);
+    } else if (failed) {
+      status = el("small", { class: "cutout-error", role: "alert", textContent: `${info.error || "배경을 지우지 못했어요."} `
+        + (hasCutout(asset) ? `이전 배경 제거 결과(${cutoutModelLabel(info.model)})를 그대로 써요.` : "원본은 그대로 쓸 수 있어요.") });
+    } else if (hasCutout(asset)) {
+      status = el("small", { class: "hint", dataset: { slotCutoutDone: info.model || "" }, textContent: `지금 결과: ${cutoutModelLabel(info.model)}. `
+        + (info.model === "bria-rmbg" ? "다른 모델로 바꿔 다시 처리할 수 있어요." : "마음에 들지 않으면 '고품질'을 고르고 다시 처리해 보세요.")
+        + " 다시 처리가 실패해도 지금 결과는 남아요." });
+    }
+    return el("div", { class: "slot-cutout", dataset: { slotCutout: id } }, el("div", { class: "slot-cutout-row" }, select, run), status || "");
+  }
+
   function slotBackground(frame, slot, current, asset) {
     const base = `cards/${frame}/slots/${slot.key}`;
     const row = el("div", { class: "slot-bg" });
@@ -1803,8 +1857,8 @@
       onchange: (e) => {
         if (!e.target.checked) slotAction(base, jsonInit("PUT", { assetId: asset.id, variant: "original" }));
         else if (hasCutout(asset)) slotAction(base, jsonInit("PUT", { assetId: asset.id, variant: "cutout" }));
-        // 누끼가 아직 없으면 만들고, 끝나면 이 자리에 자동으로 들어갑니다
-        else slotAction(`assets/${asset.id}/cutout`, jsonInit("POST", { model: "auto" }));
+        // 누끼가 아직 없으면 만들고, 끝나면 이 자리에 자동으로 들어갑니다 (캐릭터 소개: 고른 모델, 기본 자동)
+        else startSlotCutout(asset, cutoutModelOf(asset));
       },
     });
     row.append(el("label", { class: "switch" }, toggle, el("span", { textContent: `배경 제거 ${on ? "ON" : "OFF"}` })));
@@ -1812,6 +1866,8 @@
       row.append(el("button", { class: "btn btn-ghost btn-small", type: "button", textContent: "원본 복원", dataset: { slotRestore: `${frame}:${slot.key}` },
         title: "이 자리를 원본 이미지로 되돌리고 크기·위치를 처음대로 돌려요", onclick: () => slotAction(`${base}/restore`) }));
     }
+    const models = cutoutModelsHere() ? slotCutoutModel(frame, slot, current, asset) : null;
+    if (models) return el("div", { class: "slot-bg-group" }, row, models); // 처리 중·실패 안내는 모델 선택 아래에 보여 줍니다
     if (isProcessing(asset)) row.append(el("small", { class: "cutout-status" }, el("span", { class: "spinner", "aria-hidden": "true" }), "배경을 지우고 있어요"));
     else if (asset.cutout && asset.cutout.status === "failed") row.append(el("small", { class: "cutout-error", textContent: `${asset.cutout.error} 원본은 그대로 쓸 수 있어요.` }));
     else if (current.keepOriginal) row.append(el("small", { class: "hint", textContent: "원본을 직접 골랐어요. 배경 제거 결과가 바뀌어도 원본을 유지해요." }));
