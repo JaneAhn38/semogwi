@@ -1235,6 +1235,22 @@
     }
   }
 
+  // ---------- 귀여운 소식 설정 자료 보관함(news-library.js)이 쓰는 연결 ----------
+  // prepare: 지금 입력 내용을 서버 작업에 먼저 저장(초안이 없으면 만듦)한 뒤 작업 id를 돌려줍니다 (보관함 저장이 그 내용을 복사)
+  // load: 작업 API(path)를 부르고 돌려받은 설정 자료·이미지로 양식을 다시 그립니다
+  window.SemogwiNewsDraft = Object.freeze({
+    current: () => (job ? { id: job.id, state: job.state } : null),
+    async prepare() {
+      await flushNewsSetting();
+      return job ? { id: job.id, state: job.state } : null;
+    },
+    async load(path) {
+      const ok = await newsJobAction(path, () => ({ method: "POST" }));
+      if (ok) applyNewsMode();
+      return ok;
+    },
+  });
+
   async function uploadNewsCharacterImage(index, file) {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return show("form-error", `${file.name}: PNG, JPG, WebP 이미지만 올릴 수 있어요.`);
     if (file.size > options.limits.maxImageBytes) return show("form-error", `${file.name}: 10MB 이하 이미지만 올릴 수 있어요.`);
@@ -2724,6 +2740,28 @@
     }
   }
 
+  // ---------- 다른 화면 모듈(인스타그램 게시 instagram.js)이 쓰는 읽기 전용 연결 ----------
+  // 제작·최종 승인이 끝난 작업만 넘기고, PNG는 다운로드와 같은 캔버스에서 그대로 만듭니다 (다시 그리지 않음)
+  function finishedJob() {
+    if (!job || job.state !== "done" || !job.preview || !job.preview.approved) return null;
+    return { id: job.id, topic: job.topic || "", contentType: job.contentType, demo: Boolean(job.demo), approvalHash: job.preview.approvalHash || "" };
+  }
+
+  window.SemogwiCards = Object.freeze({
+    frames: FRAMES.slice(),
+    current: finishedJob,
+    async png(frame) {
+      if (!finishedJob() || !FRAMES.includes(frame)) throw new Error("제작과 최종 승인이 끝난 카드뉴스만 가져올 수 있어요.");
+      await renderChain;
+      return canvasBlob(frame);
+    },
+  });
+
+  // 작업이 바뀌거나 상태가 바뀔 때 알립니다 (detail: finishedJob() 또는 null)
+  function notifyCards() {
+    document.dispatchEvent(new CustomEvent("semogwi:cards", { detail: finishedJob() }));
+  }
+
   function thumbnail(frame) {
     const source = tiles.get(frame).canvas;
     const small = el("canvas", { width: 216, height: 270 });
@@ -2800,6 +2838,7 @@
     else downloadsKey = "";
     setBusy(Boolean(job.aiTask));
     updateApprovalControls();
+    notifyCards();
   }
 
   function resetToForm() {
@@ -2818,6 +2857,7 @@
     outlineDraft = null;
     requestDrafts.clear();
     openRequests.clear();
+    notifyCards(); // 새 작업으로 돌아가면 인스타그램 게시 버튼도 끕니다
     setUrl();
     $("job-form").reset();
     updateTopicCount();

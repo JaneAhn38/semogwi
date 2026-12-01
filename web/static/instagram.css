@@ -1,0 +1,77 @@
+/* 인스타그램 게시 모달 (instagram.js). 세모귀 파스텔 핑크·둥근 모서리, 기존 글꼴·버튼(.btn) 그대로 */
+
+.ig-icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: -0.2em; }
+.ig-icon .ig-icon-dot, .ig-icon-dot { fill: currentColor; stroke: none; }
+.ig-open { display: inline-flex; align-items: center; gap: 8px; }
+
+.ig-modal {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--font-body);
+  background: var(--paper);
+  border: 2px solid var(--pink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.ig-modal[open] { display: flex; flex-direction: column; }
+.ig-modal::backdrop { background: rgba(74, 47, 64, .35); }
+
+.ig-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; background: var(--pink-soft); border-bottom: 2px solid var(--line); }
+.ig-title { display: flex; align-items: center; gap: 10px; margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400; }
+.ig-close { width: 40px; height: 40px; color: var(--ink); font-size: 1.6rem; line-height: 1; background: var(--paper); border: 2px solid var(--line); border-radius: 50%; cursor: pointer; }
+.ig-close:hover:not(:disabled) { background: #fff5f8; }
+.ig-close:disabled { cursor: not-allowed; opacity: .5; }
+
+/* 내용이 길면 모달 안에서만 스크롤 */
+.ig-body { display: grid; gap: 14px; padding: 16px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.ig-section { display: grid; gap: 8px; padding: 14px; background: #fff5f8; border: 2px solid var(--pink-soft); border-radius: 20px; }
+.ig-section h3 { margin: 0; font-family: var(--font-display); font-size: 1.05rem; font-weight: 400; }
+.ig-section .hint { margin: 0; }
+.ig-label { font-family: var(--font-display); font-size: 1.05rem; }
+.ig-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.ig-account-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.ig-account { margin: 0; font-weight: 700; }
+.ig-badge { padding: 3px 10px; font-size: .78rem; font-weight: 700; color: var(--mint-deep); background: var(--mint-soft); border-radius: 999px; }
+.ig-badge.is-mock { color: var(--butter-deep); background: var(--butter); border: 1.5px dashed #b58a1f; }
+.ig-account-box > .btn { justify-self: start; }
+.ig-note { margin: 0; padding: 8px 12px; font-size: .88rem; border-radius: 12px; }
+.ig-note.is-warning { color: var(--butter-deep); background: var(--butter); }
+.ig-pending { display: grid; gap: 8px; } /* 결과를 모르는 게시 요청 안내 */
+.ig-pending > .btn { justify-self: start; }
+
+/* 최종 카드 5장: 순서대로, 4:5 비율. 좁은 화면에서는 가로로 넘겨 봅니다 */
+.ig-previews { display: grid; grid-template-columns: repeat(5, minmax(96px, 1fr)); gap: 8px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; }
+.ig-preview { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: var(--cream); border: 2px solid var(--line); border-radius: 12px; }
+.ig-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ig-preview.is-loading { background: linear-gradient(90deg, var(--pink-soft), #fff5f8, var(--pink-soft)); }
+.ig-preview .hint { position: absolute; inset: auto 6px 6px; font-size: .72rem; }
+.ig-preview-no { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 22px; height: 22px; color: #fff; font-family: var(--font-display); font-size: .8rem; background: var(--pink-deep); border-radius: 50%; }
+
+.ig-textarea { width: 100%; padding: 10px 12px; color: var(--ink); font: inherit; line-height: 1.6; background: var(--paper); border: 2px solid var(--line); border-radius: 14px; resize: vertical; }
+.ig-textarea:focus { border-color: var(--pink); outline: 3px solid var(--pink-soft); }
+.ig-textarea.is-tags { color: var(--pink-deep); }
+.ig-counter { display: block; }
+.ig-counter.is-over { color: var(--butter-deep); font-weight: 700; }
+
+.ig-publish-box { background: var(--paper); border-color: var(--pink); }
+.ig-publish { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; font-size: 1.05rem; }
+.ig-publish-note { display: block; }
+.ig-publish-box > .btn-small { justify-self: start; }
+
+.ig-status { padding: 10px 14px; font-size: .9rem; border-radius: 14px; }
+.ig-status ul { margin: 6px 0 0; padding-left: 18px; }
+.ig-status.is-running, .ig-status.is-info { background: var(--lavender-soft); }
+.ig-status.is-mock { color: var(--butter-deep); background: var(--butter); border: 1.5px dashed #b58a1f; }
+.ig-status.is-success { color: var(--mint-deep); background: var(--mint-soft); }
+.ig-status.is-error { color: var(--pink-deep); background: var(--pink-soft); }
+
+.ig-copy-buffer { position: fixed; top: -1000px; left: -1000px; opacity: 0; }
+
+@media (max-width: 520px) {
+  .ig-head, .ig-body { padding-left: 14px; padding-right: 14px; }
+  .ig-previews { grid-template-columns: repeat(5, 120px); }
+}

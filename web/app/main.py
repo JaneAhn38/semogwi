@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 import asyncio
 
 from . import access, claude_cli, cutout, detail_images, jobs, news, research_library, site_policy, templates
+from .news_library_api import router as news_library_router  # 귀여운 소식 설정 자료 보관함 (라우트는 news_library_api.py)
+from .instagram_caption_api import router as instagram_caption_router  # 인스타그램 게시글 본문·해시태그 생성 (instagram_caption_api.py)
 from .outline import CardEdit
 from .provider import CONTENT_TYPES, DEFAULT_THEME, LEGACY_TYPES, THEMES
 
@@ -845,4 +847,6 @@ async def add_design_request(job_id: str, frame: str, body: DesignRequestBody):
     return _call(jobs.add_design_request, job_id, frame, body.text)
 
 
+app.include_router(news_library_router)  # 정적 파일 mount("/")보다 먼저 (뒤에 두면 경로가 가려짐)
+app.include_router(instagram_caption_router)
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
