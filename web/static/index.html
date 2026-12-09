@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Black+Han+Sans&family=Gaegu:wght@700&family=Sunflower:wght@500&family=Gowun+Batang&family=Noto+Sans+KR:wght@400;700&display=swap">
   <!-- 카드 글꼴(Jua, Gowun Dodum)은 로컬 파일이라 인터넷 없이도 그려집니다. 나머지는 예전 AI 디자인 작업용 -->
   <link rel="stylesheet" href="/fonts/fonts.css?v=11">
-  <link rel="stylesheet" href="/styles.css?v=29">
+  <link rel="stylesheet" href="/styles.css?v=30">
 <link rel="stylesheet" href="/instagram.css?v=3">
 </head>
 <body>
@@ -143,6 +143,17 @@
         </div>
         <p class="panel-note">올린 이미지는 바로 카드에 쓸 수 있어요. 출처를 적어 두면 함께 저장돼요. 원본은 그대로 보관돼요.</p>
         <p id="cutout-unavailable" class="notice" hidden></p>
+        <div id="bulk-cutout" class="bulk-cutout" hidden>
+          <div class="bulk-cutout-head">
+            <strong class="bulk-cutout-title">전체 누끼 제거</strong>
+            <small class="hint">아직 배경을 지우지 않은 이미지만 한 장씩 차례대로 처리해요. 이미 처리한 이미지는 건너뛰어요. 이미지별 모델 변경·다시 처리는 아래 카드에서 할 수 있어요.</small>
+          </div>
+          <div class="bulk-cutout-row">
+            <select id="bulk-cutout-model" aria-label="전체 누끼 제거에 쓸 모델"></select>
+            <button id="bulk-cutout-start" class="btn btn-primary btn-small" type="button">전체 누끼 제거</button>
+          </div>
+          <p id="bulk-cutout-progress" class="bulk-cutout-progress" role="status" aria-live="polite" hidden></p>
+        </div>
         <div id="image-cards" class="image-cards"></div>
       </section>
 
@@ -367,7 +378,7 @@
   <script src="/zip.js?v=11"></script>
   <script src="/dropzone.js?v=1"></script>
   <script src="/news-form.js?v=13"></script>
-  <script src="/app.js?v=36"></script>
+  <script src="/app.js?v=37"></script>
 <script src="/news-library.js?v=1"></script>
 <!-- 인스타그램 게시 화면 (app.js의 SemogwiCards를 씀). 실제 게시는 SemogwiInstagramApi 어댑터가 맡고, 지금은 Mock -->
 <!-- 실제 인스타그램 API 어댑터 (서버 app/instagram_routes.py). 데모 작업은 instagram.js가 Mock을 씀 -->

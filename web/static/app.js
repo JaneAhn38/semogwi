@@ -1567,6 +1567,138 @@
     const unavailable = !options.cutout.available;
     $("cutout-unavailable").hidden = !unavailable;
     if (unavailable) $("cutout-unavailable").textContent = `지금은 배경 제거를 쓸 수 없어요: ${options.cutout.reason} 원본은 그대로 쓸 수 있어요.`;
+    renderBulkCutout();
+  }
+
+  // ---------- 전체 누끼 제거 (제작 시작 전 메인 화면 '이미지 준비'에서만) ----------
+  // 서버의 배경 제거는 한 번에 한 장만 처리하므로, 화면에서 기존 API(POST assets/{id}/cutout)를 한 장씩 차례대로 부릅니다.
+  // 한 장이 실패해도 다음 장으로 넘어가고, 이미 배경 제거 결과가 있는 이미지는 건너뜁니다.
+  const BULK_LABELS = { waiting: "대기 중", running: "처리 중", done: "완료", failed: "실패" };
+  const bulk = { jobId: null, running: false, total: 0, finished: 0, failed: 0, results: new Map(), errors: new Map() };
+  let bulkModel = "auto";
+  let bulkModelsKey = "";
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const bulkTargets = () => visibleAssets().filter((a) => !hasCutout(a) && !isProcessing(a));
+  const bulkHere = () => Boolean(job) && bulk.jobId === job.id;
+
+  function renderBulkCutout() {
+    const box = $("bulk-cutout");
+    const visible = Boolean(job) && job.state === "draft" && options.cutout.available && visibleAssets().length > 0;
+    box.hidden = !visible;
+    decorateBulkCards();
+    if (!visible) return;
+
+    const select = $("bulk-cutout-model");
+    const models = options.cutout.models || [];
+    const key = models.map((m) => m.id).join("|");
+    if (key !== bulkModelsKey) {
+      bulkModelsKey = key;
+      if (!models.some((m) => m.id === bulkModel)) bulkModel = models.some((m) => m.id === "auto") ? "auto" : (models[0] || {}).id || "auto";
+      select.replaceChildren(...models.map((m) => el("option", { value: m.id, textContent: m.label, selected: m.id === bulkModel })));
+    }
+    const running = bulkHere() && bulk.running;
+    const pending = bulkTargets().length;
+    select.disabled = running;
+    select.dataset.locked = running ? "true" : "";
+
+    const button = $("bulk-cutout-start");
+    button.disabled = running || pending === 0;
+    button.dataset.locked = button.disabled ? "true" : "";
+    button.textContent = running ? "전체 처리 중…" : pending ? `전체 누끼 제거 (${pending}장)` : "모두 처리했어요";
+
+    const progress = $("bulk-cutout-progress");
+    const ran = bulkHere() && bulk.total > 0;
+    progress.hidden = !ran;
+    if (!ran) return;
+    const failedNote = bulk.failed ? ` · 실패 ${bulk.failed}장` : "";
+    if (running) {
+      progress.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }),
+        `${bulk.finished}/${bulk.total}장 처리 완료${failedNote}. 한 장에 수십 초 걸릴 수 있어요.`);
+      progress.className = "bulk-cutout-progress";
+    } else {
+      const ok = bulk.finished - bulk.failed;
+      progress.replaceChildren(`전체 누끼 제거를 마쳤어요: ${ok}/${bulk.total}장 완료${failedNote}.`
+        + (bulk.failed ? " 실패한 이미지는 원본 그대로 쓸 수 있고, 다시 누르거나 카드에서 다른 모델로 처리할 수 있어요." : ""));
+      progress.className = `bulk-cutout-progress ${bulk.failed ? "is-partial" : "is-done"}`;
+    }
+  }
+
+  // 각 이미지 카드 제목 옆에 전체 처리 상태(대기 중·처리 중·완료·실패)를 붙입니다
+  function decorateBulkCards() {
+    for (const card of $("image-cards").children) {
+      const id = card.dataset.asset;
+      const state = bulkHere() ? bulk.results.get(id) : null;
+      let badge = card.querySelector(".bulk-state");
+      if (!state) {
+        if (badge) badge.remove();
+        continue;
+      }
+      if (!badge) {
+        badge = el("span", { class: "tag bulk-state" });
+        const head = card.querySelector(".image-card-head");
+        head.insertBefore(badge, head.querySelector(".remove"));
+      }
+      badge.className = `tag bulk-state is-${state}`;
+      badge.textContent = `전체 ${BULK_LABELS[state]}`;
+      badge.title = state === "failed" ? bulk.errors.get(id) || "" : "";
+    }
+  }
+
+  async function runBulkCutout() {
+    if (!job || bulk.running) return;
+    const targets = bulkTargets().map((a) => a.id);
+    if (!targets.length) return;
+    const jobId = job.id;
+    const model = $("bulk-cutout-model").value || "auto";
+    bulkModel = model;
+    Object.assign(bulk, { jobId, running: true, total: targets.length, finished: 0, failed: 0,
+      results: new Map(targets.map((id) => [id, "waiting"])), errors: new Map() });
+    show("action-error", "");
+    renderBulkCutout();
+    const current = (id) => (job && job.id === jobId ? visibleAssets().find((a) => a.id === id) : undefined);
+
+    for (const id of targets) {
+      if (!job || job.id !== jobId) break; // 새 카드뉴스로 넘어가면 멈춥니다
+      let asset = current(id);
+      if (!asset) { // 처리 전에 뺀 이미지
+        bulk.results.delete(id);
+        bulk.total -= 1;
+        renderBulkCutout();
+        continue;
+      }
+      let ok = false;
+      if (hasCutout(asset) && !isProcessing(asset)) ok = true; // 기다리는 동안 카드에서 직접 처리한 이미지
+      else {
+        bulk.results.set(id, "running");
+        renderBulkCutout();
+        try {
+          if (!isProcessing(asset)) await setJob(await api(`/api/jobs/${jobId}/assets/${id}/cutout`, jsonInit("POST", { model })));
+          let misses = 0;
+          while ((asset = current(id)) && isProcessing(asset)) {
+            await sleep(POLL_MS * 2);
+            try {
+              const next = await api(`/api/jobs/${jobId}`);
+              if (job && job.id === jobId) await setJob(next);
+              misses = 0;
+            } catch (error) {
+              if (++misses >= 5) throw error; // 서버에 계속 연결하지 못하면 이 장은 실패로 두고 다음 장으로
+            }
+          }
+          asset = current(id);
+          ok = Boolean(asset && hasCutout(asset) && asset.cutout.status === "done");
+          if (!ok) bulk.errors.set(id, (asset && asset.cutout && asset.cutout.error) || "배경을 지우지 못했어요.");
+        } catch (error) {
+          bulk.errors.set(id, error.message);
+        }
+      }
+      if (!job || job.id !== jobId) break;
+      bulk.results.set(id, ok ? "done" : "failed");
+      bulk.finished += 1;
+      if (!ok) bulk.failed += 1;
+      renderBulkCutout();
+    }
+    bulk.running = false;
+    if (job && job.id === jobId) renderBulkCutout();
   }
 
   // ---------- 작업 상태 ----------
@@ -3184,6 +3316,8 @@
     $("type-options").addEventListener("change", applyNewsMode);
     $("url").addEventListener("input", applyMode);
     $("new-job").addEventListener("click", resetToForm);
+    $("bulk-cutout-start").addEventListener("click", runBulkCutout);
+    $("bulk-cutout-model").addEventListener("change", (e) => { bulkModel = e.target.value; });
     $("edit-input").addEventListener("click", () => goToStep(1));
     $("step-prev").addEventListener("click", () => goToStep(viewStep - 1));
     $("step-next").addEventListener("click", () => goToStep(viewStep + 1));
